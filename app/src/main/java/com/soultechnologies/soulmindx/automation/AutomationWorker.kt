@@ -123,8 +123,7 @@ class AutomationWorker(
             .getOrDefault(AutomationFrequency.MANUAL)) {
             AutomationFrequency.HOURLY -> TimeUnit.HOURS.toMillis(1)
             AutomationFrequency.DAILY -> TimeUnit.DAYS.toMillis(1)
-            AutomationFrequency.WEEKLY -> TimeUnit.DAYS.toMillis(7)
-            AutomationFrequency.MANUAL -> 0L
+            AutomationFrequency.ONCE, AutomationFrequency.MANUAL -> 0L
         }
         return if (millis == 0L) 0L else System.currentTimeMillis() + millis
     }
@@ -174,12 +173,7 @@ class AutomationWorker(
                     ExistingPeriodicWorkPolicy.UPDATE,
                     PeriodicWorkRequestBuilder<AutomationWorker>(1, TimeUnit.DAYS).setInputData(data).build()
                 )
-                AutomationFrequency.WEEKLY -> workManager.enqueueUniquePeriodicWork(
-                    uniqueName(automation.id),
-                    ExistingPeriodicWorkPolicy.UPDATE,
-                    PeriodicWorkRequestBuilder<AutomationWorker>(7, TimeUnit.DAYS).setInputData(data).build()
-                )
-                AutomationFrequency.MANUAL -> workManager.enqueueUniqueWork(
+                AutomationFrequency.ONCE, AutomationFrequency.MANUAL -> workManager.enqueueUniqueWork(
                     uniqueName(automation.id),
                     ExistingWorkPolicy.REPLACE,
                     OneTimeWorkRequestBuilder<AutomationWorker>().setInputData(data).build()

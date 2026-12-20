@@ -21,11 +21,14 @@ class AppLockGate(private val activity: Activity) {
 
     fun requestUnlock(onUnlocked: () -> Unit, onUnavailable: (String) -> Unit) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val manager = activity.getSystemService(Context.BIOMETRIC_SERVICE) as? android.hardware.biometrics.BiometricManager
-            val canAuthenticate = manager?.canAuthenticate(
-                android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_WEAK
-            ) ?: android.hardware.biometrics.BiometricManager.BIOMETRIC_ERROR_UNSUPPORTED
-            if (canAuthenticate == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS) {
+            val canAuthenticate = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val manager = activity.getSystemService(Context.BIOMETRIC_SERVICE)
+                    as? android.hardware.biometrics.BiometricManager
+                manager?.canAuthenticate() == android.hardware.biometrics.BiometricManager.BIOMETRIC_SUCCESS
+            } else {
+                true
+            }
+            if (canAuthenticate) {
                 val signal = CancellationSignal()
                 cancellation = signal
                 val prompt = BiometricPrompt.Builder(activity)

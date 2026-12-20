@@ -21,7 +21,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
-import com.androidharness.app.R
+import com.soultechnologies.soulmindx.R
 
 /**
  * The hands: a user-enabled accessibility service that reads the screen in front of him and acts on

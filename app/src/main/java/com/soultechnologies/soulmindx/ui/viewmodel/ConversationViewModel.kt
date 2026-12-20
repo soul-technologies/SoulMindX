@@ -295,6 +295,7 @@ class ConversationViewModel(
                 }
             }
         }
+    }
 
     fun stopStreaming() {
         streamJob?.cancel()
