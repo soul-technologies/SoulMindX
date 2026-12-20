@@ -72,13 +72,16 @@ prove approval_gate
 prove user_tool
 
 # A real GGUF, small enough to download in CI: this is the on-device engine running.
-MODEL_URL="https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf"
+# A real, modern GGUF with a chat template: the old tiny test model is in a format this
+# llama.cpp revision refuses to load.
+MODEL_URL="https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf"
 if curl -sSL -o /tmp/proof-model.gguf "$MODEL_URL" && [ -s /tmp/proof-model.gguf ]; then
   # The app's own external files folder: an app cannot read /data/local/tmp on modern Android,
   # and this needs no storage permission.
   MODEL_DIR="/sdcard/Android/data/$PKG/files"
   adb shell mkdir -p "$MODEL_DIR" > /dev/null 2>&1
-  adb push /tmp/proof-model.gguf "$MODEL_DIR/proof-model.gguf" > /dev/null 2>&1
+  adb push /tmp/proof-model.gguf "$MODEL_DIR/proof-model.gguf" >> "$OUT/0-setup.txt" 2>&1
+  adb shell ls -l "$MODEL_DIR" >> "$OUT/0-setup.txt" 2>&1
   prove local_engine --es model "$MODEL_DIR/proof-model.gguf"
 else
   echo "RESULT local_engine :: FAIL the proof model could not be downloaded" | tee -a "$OUT/proofs.txt"
