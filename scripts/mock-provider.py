@@ -2,7 +2,7 @@
 """A stand-in provider for the proofs: speaks Gemini, OpenAI and Anthropic SSE, asks for one
 tool call on the first turn and answers once it sees the tool result."""
 import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 GEMINI_CALL = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "write_file", "args": {"path": "proof.txt", "content": "hello from the loop"}}}]}}]}
 GEMINI_ANSWER = {"candidates": [{"content": {"parts": [{"text": "done"}]}}]}
@@ -36,9 +36,13 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Content-Length", str(len(payload)))
+        # One request per connection: a kept-alive connection would hold a handler open and
+        # the next caller (a background worker) would wait for it.
+        self.send_header("Connection", "close")
+        self.close_connection = True
         self.end_headers()
         self.wfile.write(payload)
 
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
