@@ -1,0 +1,92 @@
+name: Lean test builds
+
+# Two small, differently-packaged builds of the same code, for a phone whose installer refuses
+# the normal release file. Nothing here replaces the real release: it builds, signs with the
+# same SoulMind key (v1 and v2 both), and attaches the files to a scratch prerelease so there
+# is a plain download link.
+#
+#   A: arm64-v8a only, v1 + v2 signed
+#   B: the same, with the native libraries extracted at install time
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle (caching)
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Install pinned NDK
+        run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
+
+      - name: Install Vulkan shader compiler
+        run: sudo apt-get update && sudo apt-get install -y glslc
+
+      - name: Write the signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.SOULMIND_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64" || { echo "SOULMIND_KEYSTORE_B64 is not set"; exit 1; }
+          mkdir -p .signing
+          printf '%s' "$KEYSTORE_B64" | base64 -d > .signing/soulmind.jks
+          ls -l .signing/soulmind.jks
+
+      - name: Build and sign both variants
+        env:
+          KS_PASS: ${{ secrets.SOULMIND_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          mkdir -p dist
+          build() {
+            local name="$1"; shift
+            ./gradlew :app:assembleRelease --no-daemon "$@" \
+              -Pandroid.injected.signing.store.file="$PWD/.signing/soulmind.jks" \
+              -Pandroid.injected.signing.store.password="$KS_PASS" \
+              -Pandroid.injected.signing.key.alias=soulmind \
+              -Pandroid.injected.signing.key.password="$KS_PASS"
+            "$BT/apksigner" sign \
+              --ks .signing/soulmind.jks --ks-pass "pass:$KS_PASS" \
+              --ks-key-alias soulmind --key-pass "pass:$KS_PASS" \
+              --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false \
+              --out "dist/$name" app/build/outputs/apk/release/app-release.apk
+            echo "--- $name"
+            ls -l "dist/$name"
+            "$BT/apksigner" verify --verbose --print-certs "dist/$name" | tee "dist/$name.txt"
+            grep -q "Verified using v1 scheme (JAR signing): true" "dist/$name.txt"
+            grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "dist/$name.txt"
+            grep -q "CN=SoulMind" "dist/$name.txt"
+            "$BT/aapt2" dump badging "dist/$name" | head -1
+          }
+          build "SoulMind-lean-arm64-v1v2.apk" -PsmxAbis=arm64-v8a
+          build "SoulMind-lean-arm64-v1v2-extract.apk" -PsmxAbis=arm64-v8a -PsmxLegacyPackaging=true
+          ls -l dist
+
+      - name: Attach the lean builds to a scratch prerelease
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view lean-test --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload lean-test dist/*.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create lean-test dist/*.apk --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "Lean test builds (not a release)" \
+              --notes "Scratch builds for one question: does the phone install these? Same code, same key. A: arm64-v8a only, v1+v2 signed. B: the same with native libraries extracted at install. Not for general use."
+          fi
+          gh release view lean-test --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
