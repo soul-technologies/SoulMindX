@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -57,6 +58,7 @@ fun MessageBubble(
     onRegenerate: () -> Unit,
     onHandoffToCode: () -> Unit,
     onCopied: () -> Unit,
+    onSpeak: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val isUser = message.role == MessageRole.USER.name
@@ -168,6 +170,16 @@ fun MessageBubble(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+                if (onSpeak != null) {
+                    IconButton(onClick = onSpeak) {
+                        Icon(
+                            Icons.Default.VolumeUp,
+                            contentDescription = "Listen to this reply",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
                 IconButton(onClick = onToggleSave) {
                     Icon(
