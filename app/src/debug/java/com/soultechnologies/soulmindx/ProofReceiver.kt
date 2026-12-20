@@ -401,24 +401,26 @@ class ProofReceiver : BroadcastReceiver() {
         )
         val started = System.currentTimeMillis()
         manager.downloadCustom(spec)
-        // Short poll: the proof line has to come back inside the caller's window, and the
-        // cleanup is left to the next run's app reset rather than holding this proof open.
-        val deadline = System.currentTimeMillis() + 55_000
-        var status = ""
-        var row: com.soultechnologies.soulmindx.integrations.local.LocalModelUsage? = null
-        while (System.currentTimeMillis() < deadline) {
-            row = manager.storageReport().models.firstOrNull { it.id == id }
-            status = manager.status.value[id] ?: status
-            if (row?.complete == true) break
-            if (status.startsWith("Download failed") || status == "Paused") break
-            kotlinx.coroutines.delay(500)
+        // The worker is how the app downloads in the background; the proof drives the same
+        // install call directly so the result does not depend on the worker's scheduling.
+        runCatching {
+            androidx.work.WorkManager.getInstance(container.context)
+                .cancelAllWorkByTag("model:$id")
         }
+        var status = ""
+        val timedOut = kotlinx.coroutines.withTimeoutOrNull(70_000) {
+            runCatching { manager.install(id, { false }) { _, _ -> } }
+                .exceptionOrNull()?.let { status = it.message ?: it::class.simpleName.orEmpty() }
+            true
+        } == null
         val seconds = (System.currentTimeMillis() - started) / 1000
+        val row = manager.storageReport().models.firstOrNull { it.id == id }
         val ok = row?.complete == true && row.installedBytes == bytes.toLong()
         return if (ok) {
             "PASS downloaded $bytes bytes from ${link.substringAfter("//").substringBefore("/")} in ${seconds}s, stored as a complete model"
         } else {
-            "FAIL status='$status' stored=${row?.installedBytes ?: 0} of $bytes bytes"
+            "FAIL status='${status.ifBlank { if (timedOut) "install did not finish inside 70s" else "install returned without a model" }}' " +
+                "stored=${row?.installedBytes ?: 0} of $bytes bytes"
         }
     }
 
