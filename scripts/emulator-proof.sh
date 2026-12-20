@@ -29,6 +29,25 @@ sleep 1
 echo "mock provider on port $PORT (pid $MOCK_PID)" | tee -a "$OUT/0-setup.txt"
 
 adb wait-for-device
+
+# Can a person actually update over the published 1.2.0? Install the two published files in
+# order and record exactly what Android says, instead of guessing from the file on disk.
+if [ "${INSTALL_CHECK:-1}" = "1" ]; then
+  curl -sSL -o /tmp/published-1.2.0.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.2.0/SoulMind-v1.2.0.apk" 2>/dev/null || true
+  curl -sSL -o /tmp/published-1.3.0.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.3.0/SoulMind-v1.3.0.apk" 2>/dev/null || true
+  if [ -s /tmp/published-1.2.0.apk ] && [ -s /tmp/published-1.3.0.apk ]; then
+    echo "android $(adb shell getprop ro.build.version.sdk | tr -d '\r') on $(adb shell getprop ro.product.cpu.abi | tr -d '\r')" >> "$OUT/0-setup.txt"
+    echo "install published 1.2.0: $(adb install -r /tmp/published-1.2.0.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
+    echo "install published 1.3.0 over it: $(adb install -r /tmp/published-1.3.0.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
+    if adb shell pm list packages | grep -q "$PKG"; then
+      echo "after the update attempt the package is $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -d '\r')" >> "$OUT/0-setup.txt"
+    fi
+    adb uninstall "$PKG" > /dev/null 2>&1 || true
+  else
+    echo "could not download the published apks for the install check" >> "$OUT/0-setup.txt"
+  fi
+fi
+
 adb install -r "$APK" 2>&1 | tee -a "$OUT/0-setup.txt"
 
 # App control is switched on the way a person does it: through Android's own accessibility
