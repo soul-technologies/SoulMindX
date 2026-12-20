@@ -31,6 +31,11 @@ class AppContainer(context: Context) {
         KeyVault(appContext)
     }
 
+    /** The tools he adds himself; they are offered to the model on the next message. */
+    val userTools: com.soultechnologies.soulmindx.tools.UserToolStore by lazy {
+        com.soultechnologies.soulmindx.tools.UserToolStore(appContext)
+    }
+
     /** The one gate every tool action passes through before it runs. */
     val toolApproval: com.soultechnologies.soulmindx.security.ToolApprovalBroker by lazy {
         com.soultechnologies.soulmindx.security.ToolApprovalBroker(settings)
@@ -77,7 +82,8 @@ class AppContainer(context: Context) {
             mcpRepository = mcpRepository,
             deviceShell = deviceShell,
             extraProviders = listOf(com.soultechnologies.soulmindx.tools.ScreenTools()),
-            toolApproval = toolApproval
+            toolApproval = toolApproval,
+            userTools = userTools
         )
     }
 

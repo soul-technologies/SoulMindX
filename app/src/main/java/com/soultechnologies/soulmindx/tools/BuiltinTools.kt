@@ -27,7 +27,8 @@ class BuiltinToolProvider(
     private val mcpRepository: McpRepository,
     private val deviceShell: DeviceShellManager,
     private val extraProviders: List<ToolPlugin> = emptyList(),
-    private val toolApproval: com.soultechnologies.soulmindx.security.ToolApprovalBroker? = null
+    private val toolApproval: com.soultechnologies.soulmindx.security.ToolApprovalBroker? = null,
+    private val userTools: UserToolStore? = null
 ) {
 
     /**
@@ -49,6 +50,7 @@ class BuiltinToolProvider(
         (extraProviders + listOfNotNull(screen)).forEach { plugin ->
             plugin.register(registry, projectFolder, permissionMode)
         }
+        registerUserTools(registry, projectFolder)
         return registry
     }
 
@@ -197,6 +199,40 @@ class BuiltinToolProvider(
                     }
                     ToolResult(call.id, "run_shell", body, isError = record.exitCode != 0)
                 }
+            }
+        }
+    }
+
+    /**
+     * The tools he added himself. Each one runs its own command template with the model's
+     * arguments filled in, through the same shell and the same approval gate as the rest.
+     */
+    private fun registerUserTools(registry: ToolRegistry, folder: String) {
+        userTools?.tools?.value.orEmpty().filter { it.enabled }.forEach { tool ->
+            registry.register(
+                ToolSpec(
+                    name = tool.name,
+                    description = tool.description,
+                    parametersJson = tool.parametersJson.ifBlank { ToolSchema.obj() }
+                )
+            ) { call: ToolCall ->
+                val args = parseToolArguments(call.argumentsJson)
+                var command = tool.commandTemplate
+                args.forEach { (key, value) ->
+                    val text = value.toString().trim('"')
+                    command = command.replace("{$key}", text).replace("\${$key}", text)
+                }
+                val dir = workspaceManager.ensureProjectFolder(folder)
+                val record = deviceShell.execute(ShellBackend.APP_SHELL, command, dir, timeoutSeconds = 30)
+                ToolResult(
+                    call.id,
+                    tool.name,
+                    buildString {
+                        appendLine("exit=${record.exitCode} ${record.durationMs}ms")
+                        append(record.output)
+                    },
+                    isError = record.exitCode != 0
+                )
             }
         }
     }
