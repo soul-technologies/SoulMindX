@@ -49,6 +49,15 @@ jobs:
           script: |
             set -o pipefail
             mkdir -p evidence
+            PKG=com.aistudio.soulmindx.krvztp
+            SVC=$PKG/com.soultechnologies.soulmindx.access.AppControlService
+            # Install first, then switch app control on the way a person does, through Android's
+            # own accessibility setting, so the service is connected before the tests run.
+            adb install -r app/build/outputs/apk/debug/app-debug.apk | tee evidence/install.txt
+            adb shell settings put secure enabled_accessibility_services $SVC
+            adb shell settings put secure accessibility_enabled 1
+            sleep 5
+            adb shell dumpsys accessibility > evidence/accessibility.txt 2>&1 || true
             ./gradlew :app:connectedDebugAndroidTest --no-daemon 2>&1 | tee evidence/instrumented-tests.txt
             cp -r app/build/reports/androidTests evidence/reports || true
             adb shell pm list packages | grep soulmindx | tee evidence/packages.txt
