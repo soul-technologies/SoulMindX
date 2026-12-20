@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <android/log.h>
 #include "llama.h"
 #include "ggml-backend.h"
 #include "local_request.h"
@@ -13,6 +14,12 @@
 namespace {
 using Request = LocalRequest;
 std::once_flag initialized;
+void logLine(ggml_log_level level, const char * text, void *) {
+    if (!text) return;
+    int priority = level == GGML_LOG_LEVEL_ERROR ? ANDROID_LOG_ERROR
+        : level == GGML_LOG_LEVEL_WARN ? ANDROID_LOG_WARN : ANDROID_LOG_INFO;
+    __android_log_write(priority, "llama", text);
+}
 bool aborted(void * data) { return static_cast<Request *>(data)->cancelled.load(); }
 bool progress(float, void * data) { return !aborted(data); }
 std::string bytes(JNIEnv * env, jbyteArray value) {
@@ -57,7 +64,7 @@ Java_com_soultechnologies_soulmindx_integrations_local_LocalNative_generate(
     jint threads, jobject callback) {
     try {
         auto * request = reinterpret_cast<Request *>(handle);
-        std::call_once(initialized, [] { llama_backend_init(); });
+        std::call_once(initialized, [] { llama_log_set(logLine, nullptr); llama_backend_init(); });
         if (aborted(request)) throw std::runtime_error("Local generation stopped.");
         if (contextSize < 1 || inputLimit < 1 || outputLimit < 1 ||
             int64_t(inputLimit) + outputLimit > contextSize || threads < 1)
