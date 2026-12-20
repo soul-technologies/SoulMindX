@@ -102,14 +102,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
             SoulMindXTheme(themeMode = settings.themeMode, palette = settings.palette) {
-                SoulMindXRoot(container = container)
+                SoulMindXRoot(
+                    container = container,
+                    // A caller can open straight on a Settings tab (used by the proof run to
+                    // photograph About); without it the app opens where it always did.
+                    initialSettingsTab = intent.getIntExtra("settings_tab", -1),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SoulMindXRoot(container: AppContainer) {
+private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1) {
     val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
     var unlocked by remember { mutableStateOf(!lockSettings.appLockEnabled) }
     // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate.
@@ -182,8 +187,10 @@ private fun SoulMindXRoot(container: AppContainer) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
-    var current by remember { mutableStateOf(AppDestination.CODE) }
-    var settingsTab by remember { mutableIntStateOf(0) }
+    var current by remember {
+        mutableStateOf(if (initialSettingsTab >= 0) AppDestination.SETTINGS else AppDestination.CODE)
+    }
+    var settingsTab by remember { mutableIntStateOf(initialSettingsTab.coerceAtLeast(0)) }
 
     LaunchedEffect(Unit) {
         launch { codeVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
