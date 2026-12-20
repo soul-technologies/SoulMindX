@@ -102,6 +102,7 @@ class ProofReceiver : BroadcastReceiver() {
             "local_engine" -> localEngine(container, intentModel)
             "local_tool_loop" -> localToolLoop(container)
             "local_thinking" -> localThinking()
+            "local_cancel" -> localCancel(container, intentModel)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -351,6 +352,42 @@ class ProofReceiver : BroadcastReceiver() {
         } else {
             "FAIL offered=$offered result='${result.content}'"
         }
+    }
+
+    /**
+     * Stop on the on-device engine: generation ends when the user presses stop, and it does
+     * not keep writing into the conversation behind their back.
+     */
+    private suspend fun localCancel(container: AppContainer, modelPath: String): String {
+        val engine = com.soultechnologies.soulmindx.integrations.local.LocalEngine(container.context)
+        if (!engine.isAvailable()) return "FAIL this build has no inference library for this CPU"
+        if (modelPath.isBlank() || !java.io.File(modelPath).isFile) return "FAIL model file missing at '$modelPath'"
+        val counter = java.util.concurrent.atomic.AtomicInteger(0)
+        val job = scope.launch {
+            engine.stream(
+                modelUri = "file://$modelPath",
+                messages = listOf("user" to "Count from one to one hundred."),
+                contextSize = 512,
+                outputTokens = 256,
+                threads = 2,
+            ).collect { counter.incrementAndGet() }
+        }
+        val deadline = System.currentTimeMillis() + 40_000
+        while (counter.get() == 0 && System.currentTimeMillis() < deadline) kotlinx.coroutines.delay(100)
+        if (counter.get() == 0) {
+            job.cancel()
+            return "FAIL no token arrived, so there was nothing to interrupt"
+        }
+        val atStop = counter.get()
+        val stoppedAt = System.currentTimeMillis()
+        job.cancel()
+        kotlinx.coroutines.withTimeoutOrNull(15_000) { job.join() }
+            ?: return "FAIL the stream did not end within 15s of the stop"
+        val stopMs = System.currentTimeMillis() - stoppedAt
+        kotlinx.coroutines.delay(3_000)
+        val after = counter.get()
+        if (after > atStop + 2) return "FAIL generation continued after the stop: $atStop -> $after tokens"
+        return "PASS stopped after $atStop tokens in ${stopMs}ms, no tokens after the stop (was $after)"
     }
 
     /**

@@ -83,6 +83,7 @@ if curl -sSL -o /tmp/proof-model.gguf "$MODEL_URL" && [ -s /tmp/proof-model.gguf
   adb push /tmp/proof-model.gguf "$MODEL_DIR/proof-model.gguf" >> "$OUT/0-setup.txt" 2>&1
   adb shell ls -l "$MODEL_DIR" >> "$OUT/0-setup.txt" 2>&1
   prove local_engine --es model "$MODEL_DIR/proof-model.gguf"
+  prove local_cancel --es model "$MODEL_DIR/proof-model.gguf"
 else
   echo "RESULT local_engine :: FAIL the proof model could not be downloaded" | tee -a "$OUT/proofs.txt"
   fail=1
