@@ -79,7 +79,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Memory, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("Local GGUF / llama.cpp Hub", style = MaterialTheme.typography.titleMedium)
+                        Text("GGUF model inspector", style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
                         "Device RAM: $availRam MB free / $totalRam MB total",
@@ -87,7 +87,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Import .gguf files via Android Storage Picker (zero storage permissions) to inspect real binary headers, architecture, quantization, RAM fit, and SHA-256 hash. To execute on-device safely without runtime .so downloads or NDK, launch llama-server / Ollama on loopback (127.0.0.1) and activate it below.",
+                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. This screen inspects a model file; it does not run it. To run a model, start llama-server or Ollama on a computer, point Local/Ollama at that address in Settings, and use the ready-made command below.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
