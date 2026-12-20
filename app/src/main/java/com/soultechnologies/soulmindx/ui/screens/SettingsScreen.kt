@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
@@ -74,7 +75,7 @@ fun SettingsScreen(
     initialTab: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf("Providers", "Memory", "Agents", "Appearance", "Security")
+    val tabs = listOf("Providers", "Memory", "Agents", "Appearance", "Security", "About")
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -100,7 +101,8 @@ fun SettingsScreen(
                                 1 -> Icons.Default.Psychology
                                 2 -> Icons.Default.SmartToy
                                 3 -> Icons.Default.Palette
-                                else -> Icons.Default.Security
+                                4 -> Icons.Default.Security
+                                else -> Icons.Default.Info
                             },
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
@@ -115,7 +117,8 @@ fun SettingsScreen(
             1 -> MemorySettingsTab(viewModel)
             2 -> AgentsSettingsTab(viewModel)
             3 -> AppearanceSettingsTab(viewModel)
-            else -> SecurityAuditTab(viewModel)
+            4 -> SecurityAuditTab(viewModel)
+            else -> AboutTab()
         }
     }
 }
