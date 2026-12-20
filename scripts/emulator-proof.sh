@@ -86,8 +86,10 @@ if curl -sSL -o /tmp/proof-model.gguf "$MODEL_URL" && [ -s /tmp/proof-model.gguf
   adb shell ls -l "$MODEL_DIR" >> "$OUT/0-setup.txt" 2>&1
   prove local_engine --es model "$MODEL_DIR/proof-model.gguf"
   prove local_cancel --es model "$MODEL_DIR/proof-model.gguf"
-  head -c 65536 /tmp/proof-model.gguf > /tmp/mock-model.gguf
-  prove local_download --es host 10.0.2.2 --ei port "$PORT" --ei bytes 65536
+  DOWNLOAD_URL="https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf"
+  DOWNLOAD_BYTES=$(curl -sIL "$DOWNLOAD_URL" | tr -d '\r' | awk 'tolower($1)=="content-length:"{n=$2} END{print n}')
+  echo "download proof: $DOWNLOAD_URL ($DOWNLOAD_BYTES bytes)" >> "$OUT/0-setup.txt"
+  prove local_download --es url "$DOWNLOAD_URL" --ei bytes "${DOWNLOAD_BYTES:-0}"
 else
   echo "RESULT local_engine :: FAIL the proof model could not be downloaded" | tee -a "$OUT/proofs.txt"
   fail=1

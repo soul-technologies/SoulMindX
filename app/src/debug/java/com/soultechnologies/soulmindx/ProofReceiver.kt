@@ -51,13 +51,14 @@ class ProofReceiver : BroadcastReceiver() {
         val port = intent.getIntExtra("port", 0)
         val host = intent.getStringExtra("host") ?: "10.0.2.2"
         val bytes = intent.getIntExtra("bytes", 0)
+        val url = intent.getStringExtra("url").orEmpty()
         val appContext = context.applicationContext
         // Never block the main thread here: a long proof would freeze the UI and the system
         // would put an ANR dialog in front of the screen the next proof has to read.
         val pending = goAsync()
         scope.launch {
             val result = runCatching {
-                run(appContext, op, port, host, intent.getStringExtra("model").orEmpty(), bytes)
+                run(appContext, op, port, host, intent.getStringExtra("model").orEmpty(), bytes, url)
             }
                 .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, "RESULT $op :: $result")
@@ -72,6 +73,7 @@ class ProofReceiver : BroadcastReceiver() {
         host: String,
         intentModel: String = "",
         intentBytes: Int = 0,
+        intentUrl: String = "",
     ): String {
         // The app process already owns one container; a second one would open the same
         // DataStore file twice, which Android refuses.
@@ -113,7 +115,7 @@ class ProofReceiver : BroadcastReceiver() {
             "local_tool_loop" -> localToolLoop(container)
             "local_thinking" -> localThinking()
             "local_cancel" -> localCancel(container, intentModel)
-            "local_download" -> localDownload(container, host, port, intentBytes)
+            "local_download" -> localDownload(container, host, port, intentBytes, intentUrl)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -369,9 +371,15 @@ class ProofReceiver : BroadcastReceiver() {
      * The model download path: a real transfer into the app's own model store, then the
      * GGUF check the store runs before it calls a file a model.
      */
-    private suspend fun localDownload(container: AppContainer, host: String, port: Int, bytes: Int): String {
-        if (port == 0) return "FAIL no mock port"
+    private suspend fun localDownload(
+        container: AppContainer,
+        host: String,
+        port: Int,
+        bytes: Int,
+        url: String,
+    ): String {
         if (bytes <= 0) return "FAIL no size given"
+        val link = url.ifBlank { if (port == 0) return "FAIL no url and no mock port" else "http://$host:$port/model.gguf" }
         val manager = container.localModelManager
         val id = "custom-" + "a1b2c3d4e5f60718293a4b5c6d7e8f90"
         runCatching { manager.remove(id) }
@@ -384,9 +392,9 @@ class ProofReceiver : BroadcastReceiver() {
             bytes = bytes.toLong(),
             sha256 = "",
             minimumRamGiB = 1,
-            kvBytesPerToken = 0,
+            kvBytesPerToken = 1,
             description = "Download proof.",
-            downloadUrl = "http://$host:$port/model.gguf",
+            downloadUrl = link,
             custom = true,
             format = com.soultechnologies.soulmindx.integrations.local.LocalModelFormat.GGUF,
             localFile = false,
@@ -407,7 +415,7 @@ class ProofReceiver : BroadcastReceiver() {
         val ok = row?.complete == true && row.installedBytes == bytes.toLong()
         runCatching { manager.remove(id) }
         return if (ok) {
-            "PASS downloaded $bytes bytes from $host:$port in ${seconds}s, stored as a complete model"
+            "PASS downloaded $bytes bytes from ${link.substringAfter("//").substringBefore("/")} in ${seconds}s, stored as a complete model"
         } else {
             "FAIL status='$status' stored=${row?.installedBytes ?: 0} of $bytes bytes"
         }
