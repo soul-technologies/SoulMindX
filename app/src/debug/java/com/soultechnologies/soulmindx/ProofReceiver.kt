@@ -23,6 +23,7 @@ import com.soultechnologies.soulmindx.data.db.AutomationEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -91,6 +92,8 @@ class ProofReceiver : BroadcastReceiver() {
             }
             "code_mode" -> codeMode(container)
             "engine_badge" -> engineBadge()
+            "approval_gate" -> approvalGate(container)
+            "user_tool" -> userTool(container)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -237,6 +240,108 @@ class ProofReceiver : BroadcastReceiver() {
             "PASS shell ran in code mode: ${output.lineSequence().first()} tools=${tools.size}"
         } else {
             "FAIL shell='$output' isError=${shell.isError}"
+        }
+    }
+
+    /**
+     * The approval gate: nothing runs until the user answers, an invented tool name is
+     * refused, and a background run reports instead of acting.
+     */
+    private suspend fun approvalGate(container: AppContainer): String {
+        val folder = "proof-project"
+        container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
+        runCatching { container.workspaceManager.deleteEntry(folder, "gate.txt") }
+        val broker = container.toolApproval
+        val live = container.builtinTools.build(folder, PermissionMode.CONFIRM_RISKY, interactive = true)
+
+        // 1. A name that is not in the registry never reaches a handler.
+        val unknown = live.execute(
+            com.soultechnologies.soulmindx.ai.ToolCall("1", "definitely_not_a_tool", "{}")
+        )
+        if (!unknown.isError || !unknown.content.contains("Unknown tool")) {
+            return "FAIL an invented tool name was not refused: ${unknown.content}"
+        }
+
+        val call = com.soultechnologies.soulmindx.ai.ToolCall(
+            "2", "write_file", "{\"path\":\"gate.txt\",\"content\":\"approved\"}"
+        )
+
+        // 2. Refuse: the call waits for an answer, then does nothing.
+        val refusedRun = scope.async { live.execute(call.copy(id = "2a")) }
+        val refusedRequest = awaitPending(broker) ?: return "FAIL the gate never asked for approval"
+        broker.refuse()
+        val refused = refusedRun.await()
+        val afterRefusal = container.workspaceManager.readFile(folder, "gate.txt").getOrNull()
+        if (afterRefusal != null || !refused.isError) {
+            return "FAIL a refused action still ran: file='$afterRefusal' result='${refused.content}'"
+        }
+
+        // 3. Approve: the same call runs and the file is really written.
+        val approvedRun = scope.async { live.execute(call.copy(id = "2b")) }
+        awaitPending(broker) ?: return "FAIL the gate did not ask a second time"
+        broker.approve()
+        val approved = approvedRun.await()
+        val written = container.workspaceManager.readFile(folder, "gate.txt").getOrNull()
+        if (approved.isError || written != "approved") {
+            return "FAIL an approved action did not run: file='$written' result='${approved.content}'"
+        }
+
+        // 4. Nobody is in front of the screen: it reports and waits instead of acting.
+        container.workspaceManager.deleteEntry(folder, "gate.txt")
+        val background = container.builtinTools.build(folder, PermissionMode.CONFIRM_RISKY, interactive = false)
+        val pending = background.execute(call.copy(id = "2c"))
+        val leaked = container.workspaceManager.readFile(folder, "gate.txt").getOrNull()
+        if (!pending.content.contains("Waiting for the user's approval") || leaked != null) {
+            return "FAIL a background action did not wait: '${pending.content}' file='$leaked'"
+        }
+        container.workspaceManager.deleteEntry(folder, "gate.txt")
+        return "PASS refused asked '${refusedRequest.arabicTitle}', approve wrote the file, background waited"
+    }
+
+    private suspend fun awaitPending(
+        broker: com.soultechnologies.soulmindx.security.ToolApprovalBroker
+    ): com.soultechnologies.soulmindx.security.ApprovalRequest? {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            broker.pending.value?.let { return it }
+            kotlinx.coroutines.delay(100)
+        }
+        return null
+    }
+
+    /** A tool he added himself is offered to the model and runs through the same shell. */
+    private suspend fun userTool(container: AppContainer): String {
+        val folder = "proof-project"
+        container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
+        val name = "proof_user_tool"
+        container.userTools.save(
+            com.soultechnologies.soulmindx.tools.UserTool(
+                name = name,
+                description = "Proof tool that echoes its argument.",
+                parametersJson = "{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}},\"required\":[\"text\"]}",
+                commandTemplate = "echo {text}"
+            )
+        ).getOrElse { return "FAIL could not save the tool: ${it.message}" }
+        // The store loads on a background coroutine at startup; give it a moment to appear.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline && container.userTools.tools.value.none { it.name == name }) {
+            kotlinx.coroutines.delay(100)
+        }
+        val registry = container.builtinTools.build(folder, PermissionMode.FULL_AUTO)
+        val offered = registry.specs().any { it.name == name }
+        val result = registry.execute(
+            com.soultechnologies.soulmindx.ai.ToolCall("1", name, "{\"text\":\"proof-tool-ok\"}")
+        )
+        container.userTools.save(
+            com.soultechnologies.soulmindx.tools.UserTool(
+                name = name, description = "cleanup", commandTemplate = "true", enabled = false
+            )
+        )
+        container.userTools.tools.value.firstOrNull { it.name == name }?.let { container.userTools.remove(it.id) }
+        return if (offered && !result.isError && result.content.contains("proof-tool-ok")) {
+            "PASS registered at runtime, offered to the model and ran: ${result.content.lineSequence().last()}"
+        } else {
+            "FAIL offered=$offered result='${result.content}'"
         }
     }
 
