@@ -373,7 +373,7 @@ class ProofReceiver : BroadcastReceiver() {
         if (port == 0) return "FAIL no mock port"
         if (bytes <= 0) return "FAIL no size given"
         val manager = container.localModelManager
-        val id = "proof-download"
+        val id = "custom-" + "a1b2c3d4e5f60718293a4b5c6d7e8f90"
         runCatching { manager.remove(id) }
         val spec = com.soultechnologies.soulmindx.integrations.local.LocalModelSpec(
             id = id,
