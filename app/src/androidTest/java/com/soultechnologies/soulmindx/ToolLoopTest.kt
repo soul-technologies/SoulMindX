@@ -59,7 +59,7 @@ class ToolLoopTest {
     @Test
     fun anthropic_tool_use_runs_the_tool_and_answers() = runLoop(ProviderKind.ANTHROPIC)
 
-    private fun runLoop(kind: ProviderKind) {
+    private fun runLoop(kind: ProviderKind) = runBlocking {
         val container = AppContainer(context)
         val folder = "proof-project"
         container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
@@ -71,19 +71,17 @@ class ToolLoopTest {
             registry.specs().any { it.name == "write_file" }
         )
 
-        val events = runBlocking {
-            ChatEngine(container.aiClient).run(
-                AiRequestConfig(
-                    kind = kind,
-                    baseUrl = server.baseUrl(kind),
-                    model = "proof-model",
-                    apiKey = "proof-key",
-                    systemPrompt = "proof",
-                    messages = listOf(AiPromptMessage(MessageRole.USER, "write the proof file"))
-                ),
-                registry
-            ).toList()
-        }
+        val events = ChatEngine(container.aiClient).run(
+            AiRequestConfig(
+                kind = kind,
+                baseUrl = server.baseUrl(kind),
+                model = "proof-model",
+                apiKey = "proof-key",
+                systemPrompt = "proof",
+                messages = listOf(AiPromptMessage(MessageRole.USER, "write the proof file"))
+            ),
+            registry
+        ).toList()
 
         val toolStarted = events.filterIsInstance<ChatEvent.ToolStarted>()
         assertEquals("exactly one tool call expected for $kind", 1, toolStarted.size)
