@@ -1,0 +1,251 @@
+package com.soultechnologies.soulmindx.ui.screens
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soultechnologies.soulmindx.SoulMindXApp
+import com.soultechnologies.soulmindx.reminder.Reminder
+import com.soultechnologies.soulmindx.reminder.ReminderMode
+import com.soultechnologies.soulmindx.reminder.ReminderNotifier
+
+/**
+ * Reminders, and the two permissions they depend on.
+ *
+ * Everything shown here is live: the list is what is actually scheduled, the two state lines
+ * are read from Android each time the tab opens, and the buttons open the exact settings page
+ * that changes them. A reminder that cannot arrive says why instead of going quiet.
+ */
+@Composable
+fun RemindersTab() {
+    val context = LocalContext.current
+    val container = remember { (context.applicationContext as SoulMindXApp).container }
+    val reminders by container.reminders.reminders.collectAsStateWithLifecycle()
+
+    var defaultMode by remember { mutableStateOf(container.reminders.defaultMode()) }
+    var exactAllowed by remember { mutableStateOf(container.reminderScheduler.canScheduleExact()) }
+    var fullScreenAllowed by remember { mutableStateOf(ReminderNotifier.canUseFullScreen(context)) }
+    var notificationsAllowed by remember { mutableStateOf(notificationsGranted(context)) }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> notificationsAllowed = granted }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("التذكيرات", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "التذكير بيجيلك إشعار عادي أو زي مكالمة بتغطي الشاشة، ولو دوست رد بيقولك التذكير بصوتك.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            TextButton(onClick = {
+                exactAllowed = container.reminderScheduler.canScheduleExact()
+                fullScreenAllowed = ReminderNotifier.canUseFullScreen(context)
+                notificationsAllowed = notificationsGranted(context)
+            }) { Text("تحديث") }
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        if (!notificationsAllowed) {
+            StateCard(
+                title = "الإشعارات مقفولة",
+                body = "من غير إذن الإشعارات مفيش تذكير هيوصلك خالص.",
+                action = "اسمح بالإشعارات",
+                onAction = {
+                    if (Build.VERSION.SDK_INT >= 33) {
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        context.startActivity(
+                            Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        )
+                    }
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (!fullScreenAllowed) {
+            StateCard(
+                title = "المكالمة مش هتغطي الشاشة",
+                body = "أندرويد مانع التطبيق إنه يفتح على الشاشة. التذكير هيرن وهيوصل، بس ممكن يبان كإشعار بس.",
+                action = "افتح الإعداد",
+                onAction = {
+                    ReminderNotifier.fullScreenSettingsIntent(context)?.let { intent ->
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        if (!exactAllowed) {
+            StateCard(
+                title = "التنبيهات الدقيقة مقفولة",
+                body = "التذكير هيوصلك، بس ممكن يتأخر دقايق لأن أندرويد بيجمع التنبيهات.",
+                action = "اسمح بالتنبيهات الدقيقة",
+                onAction = {
+                    container.reminderScheduler.exactAlarmSettingsIntent()?.let { intent ->
+                        runCatching { context.startActivity(intent) }
+                    }
+                }
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        Text("الشكل الافتراضي لأي تذكير جديد", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ReminderMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = defaultMode == mode,
+                    onClick = {
+                        defaultMode = mode
+                        container.reminders.setDefaultMode(mode)
+                    },
+                    label = { Text(mode.arabic) },
+                    modifier = Modifier.testTag("reminder_default_" + mode.key)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        val upcoming = reminders.filterNot { it.delivered }.sortedBy { it.triggerAt }
+        if (upcoming.isEmpty()) {
+            Text(
+                "مفيش تذكيرات دلوقتي. قول في الشات: فكرني بعد ١٠ دقايق بإن أتصل بأمي.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 12.dp)
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(upcoming, key = { it.id }) { reminder ->
+                    ReminderRow(
+                        reminder = reminder,
+                        onDelete = {
+                            container.reminderScheduler.cancel(reminder.id)
+                            container.reminders.remove(reminder.id)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReminderRow(reminder: Reminder, onDelete: () -> Unit) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(reminder.title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    reminder.timeLabel() + " · " + reminder.mode.arabic + " · باقي " +
+                        reminder.minutesLeft() + " دقيقة",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = onDelete) {
+                Icon(
+                    Icons.Default.Delete,
+                    contentDescription = "امسح التذكير",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StateCard(
+    title: String,
+    body: String,
+    action: String,
+    onAction: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer
+        ),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Text(
+                body,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+            Spacer(Modifier.height(6.dp))
+            Button(onClick = onAction) { Text(action) }
+        }
+    }
+}
+
+private fun notificationsGranted(context: android.content.Context): Boolean =
+    if (Build.VERSION.SDK_INT >= 33) {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+    } else {
+        true
+    }
