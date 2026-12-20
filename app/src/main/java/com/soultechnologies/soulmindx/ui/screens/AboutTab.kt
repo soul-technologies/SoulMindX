@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -26,12 +27,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.soultechnologies.soulmindx.SoulMindXApp
+import com.soultechnologies.soulmindx.update.UpdateManager
+import kotlinx.coroutines.launch
 
 private const val AUTHOR_URL = "https://github.com/soul-technologies"
 private const val REPO_URL = "https://github.com/soul-technologies/SoulMindX"
@@ -119,6 +126,9 @@ fun AboutTab(modifier: Modifier = Modifier) {
             }
         }
 
+        item { SectionLabel("Updates") }
+        item { UpdateCard() }
+
         item { SectionLabel("Made by") }
         item {
             AboutRow(
@@ -193,6 +203,65 @@ private fun AboutRow(title: String, subtitle: String, onClick: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp)
             )
+        }
+    }
+}
+
+/**
+ * In-app updates: check GitHub for a newer release, download it, and hand it to the
+ * system installer. Every state the manager reports is shown as it happens, including
+ * the one that refuses an APK signed with a different key.
+ */
+@Composable
+private fun UpdateCard() {
+    val context = LocalContext.current
+    val container = (context.applicationContext as? SoulMindXApp)?.container
+    val updates = container?.updates
+    val idle = remember { kotlinx.coroutines.flow.MutableStateFlow<UpdateManager.State>(UpdateManager.State.Idle) }
+    val state by (updates?.state ?: idle).collectAsState()
+    val scope = rememberCoroutineScope()
+
+    Card(
+        shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                "Installed version ${updates?.installedVersion.orEmpty().ifBlank { "?" }}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            val status = when (val current = state) {
+                is UpdateManager.State.Idle -> "Check GitHub for a newer release."
+                is UpdateManager.State.Checking -> "Checking GitHub…"
+                is UpdateManager.State.UpToDate -> "This is the newest release."
+                is UpdateManager.State.Available -> "${current.release.tag} is available. ${current.release.notes.lineSequence().firstOrNull().orEmpty()}"
+                is UpdateManager.State.Downloading -> "Downloading ${current.release.tag}: ${current.percent}%"
+                is UpdateManager.State.Ready -> "${current.release.tag} downloaded and its signing key matches."
+                is UpdateManager.State.Installing -> "Android's installer is open."
+                is UpdateManager.State.Failed -> current.message
+            }
+            Text(status, style = MaterialTheme.typography.bodySmall)
+
+            val busy = state is UpdateManager.State.Checking ||
+                state is UpdateManager.State.Downloading ||
+                state is UpdateManager.State.Installing
+            when (val current = state) {
+                is UpdateManager.State.Available -> Button(
+                    onClick = { scope.launch { updates?.download(current.release) } },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Download ${current.release.tag}") }
+                is UpdateManager.State.Ready -> Button(
+                    onClick = { updates?.install(current.release, current.file) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Install ${current.release.tag}") }
+                else -> Button(
+                    onClick = { scope.launch { updates?.check() } },
+                    enabled = !busy && updates != null,
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (busy) "Working…" else "Check for updates") }
+            }
         }
     }
 }
