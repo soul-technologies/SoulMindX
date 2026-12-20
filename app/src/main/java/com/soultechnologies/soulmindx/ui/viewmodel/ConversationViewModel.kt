@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.soultechnologies.soulmindx.AppContainer
 import com.soultechnologies.soulmindx.ai.AiPromptMessage
+import com.soultechnologies.soulmindx.ai.ChatEvent
 import com.soultechnologies.soulmindx.ai.AiRequestConfig
 import com.soultechnologies.soulmindx.ai.AiStreamEvent
 import com.soultechnologies.soulmindx.core.AppBranding
@@ -12,6 +13,7 @@ import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.ToolActivity
 import com.soultechnologies.soulmindx.data.db.ChatAgentEntity
 import com.soultechnologies.soulmindx.data.db.MessageEntity
 import com.soultechnologies.soulmindx.data.db.ProjectEntity
@@ -34,7 +36,8 @@ data class StreamState(
     val sessionId: String? = null,
     val text: String = "",
     val thinking: String = "",
-    val elapsedMs: Long = 0L
+    val elapsedMs: Long = 0L,
+    val tools: List<ToolActivity> = emptyList()
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -213,9 +216,12 @@ class ConversationViewModel(
             val startedAt = System.currentTimeMillis()
             val accumulatedText = StringBuilder()
             val accumulatedThinking = StringBuilder()
+            val toolActivities = mutableListOf<ToolActivity>()
+            val projectFolder = repo.getProject(currentSettings.activeProjectId)?.folderName ?: "starter-app"
+            val registry = container.builtinTools.build(projectFolder, currentSettings.permissionMode)
             _streamState.value = StreamState(isStreaming = true, sessionId = sessionId)
 
-            container.aiClient.streamChat(
+            container.chatEngine.run(
                 AiRequestConfig(
                     kind = provider,
                     baseUrl = baseUrl,
@@ -223,51 +229,72 @@ class ConversationViewModel(
                     apiKey = apiKey,
                     systemPrompt = systemPrompt,
                     messages = history
-                )
+                ),
+                registry
             ).collect { event ->
                 when (event) {
-                    is AiStreamEvent.Delta -> {
-                        accumulatedText.append(event.text)
+                    is ChatEvent.Text -> {
+                        accumulatedText.append(event.delta)
                         _streamState.value = _streamState.value.copy(
                             text = accumulatedText.toString(),
                             elapsedMs = System.currentTimeMillis() - startedAt
                         )
                     }
-                    is AiStreamEvent.ToolCallsRequested -> Unit
-                    is AiStreamEvent.Thinking -> {
-                        accumulatedThinking.append(event.text)
+                    is ChatEvent.Thinking -> {
+                        accumulatedThinking.append(event.delta)
                         _streamState.value = _streamState.value.copy(
                             thinking = accumulatedThinking.toString(),
                             elapsedMs = System.currentTimeMillis() - startedAt
                         )
                     }
-                    is AiStreamEvent.Completed -> {
+                    is ChatEvent.ToolStarted -> {
+                        toolActivities += ToolActivity(
+                            name = event.call.name,
+                            target = event.call.argumentsJson.take(120),
+                            summary = "Running"
+                        )
+                        _streamState.value = _streamState.value.copy(tools = toolActivities.toList())
+                    }
+                    is ChatEvent.ToolFinished -> {
+                        val index = toolActivities.indexOfLast { it.name == event.result.name }
+                        if (index >= 0) {
+                            toolActivities[index] = toolActivities[index].copy(
+                                summary = event.result.content.lineSequence().firstOrNull()?.take(160)
+                                    ?: if (event.result.isError) "Failed" else "Done",
+                                isError = event.result.isError
+                            )
+                        }
+                        _streamState.value = _streamState.value.copy(tools = toolActivities.toList())
+                    }
+                    is ChatEvent.AssistantTurn -> Unit
+                    is ChatEvent.Done -> {
                         _streamState.value = StreamState()
                         repo.addMessage(
                             sessionId = sessionId,
                             role = MessageRole.ASSISTANT,
-                            text = event.fullText.ifBlank { "(No response text returned.)" },
-                            thinking = event.fullThinking,
-                            thinkingMs = if (event.fullThinking.isNotEmpty()) event.latencyMs else 0L,
-                            latencyMs = event.latencyMs,
-                            modelUsed = model
+                            text = accumulatedText.toString().ifBlank { "(No response text returned.)" },
+                            thinking = accumulatedThinking.toString(),
+                            thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
+                            latencyMs = System.currentTimeMillis() - startedAt,
+                            modelUsed = model,
+                            tools = toolActivities.toList()
                         )
                     }
-                    is AiStreamEvent.Failed -> {
+                    is ChatEvent.Failed -> {
                         _streamState.value = StreamState()
                         repo.addMessage(
                             sessionId = sessionId,
                             role = MessageRole.ASSISTANT,
                             text = event.message,
                             modelUsed = model,
-                            isError = true
+                            isError = true,
+                            tools = toolActivities.toList()
                         )
                         _snackbar.tryEmit(event.message)
                     }
                 }
             }
         }
-    }
 
     fun stopStreaming() {
         streamJob?.cancel()

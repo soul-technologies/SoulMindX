@@ -59,6 +59,18 @@ class AppContainer(context: Context) {
         AiProviderClient(httpClient)
     }
 
+    val chatEngine: com.soultechnologies.soulmindx.ai.ChatEngine by lazy {
+        com.soultechnologies.soulmindx.ai.ChatEngine(aiClient)
+    }
+
+    val builtinTools: com.soultechnologies.soulmindx.tools.BuiltinToolProvider by lazy {
+        com.soultechnologies.soulmindx.tools.BuiltinToolProvider(
+            workspaceManager = workspaceManager,
+            mcpRepository = mcpRepository,
+            deviceShell = deviceShell
+        )
+    }
+
     val mcpClient: com.soultechnologies.soulmindx.integrations.mcp.McpClient by lazy {
         com.soultechnologies.soulmindx.integrations.mcp.McpClient(httpClient)
     }
