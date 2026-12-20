@@ -3,6 +3,7 @@ package com.soultechnologies.soulmindx.ui.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.soultechnologies.soulmindx.AppContainer
+import com.soultechnologies.soulmindx.automation.AutomationWorker
 import com.soultechnologies.soulmindx.core.AppLogger
 import com.soultechnologies.soulmindx.core.AutomationFrequency
 import com.soultechnologies.soulmindx.core.ChatDensity
@@ -158,48 +159,46 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun saveAutomation(title: String, prompt: String, frequency: AutomationFrequency, targetKind: ConversationKind) {
         if (title.isBlank() || prompt.isBlank()) return
         viewModelScope.launch {
-            repo.upsertAutomation(
-                AutomationEntity(
-                    id = UUID.randomUUID().toString(),
-                    title = title.trim(),
-                    prompt = prompt.trim(),
-                    frequency = frequency.name,
-                    targetKind = targetKind.name,
-                    projectId = if (targetKind == ConversationKind.CODE) settings.value.activeProjectId else null,
-                    enabled = true,
-                    lastStatus = "Scheduled (${frequency.label})",
-                    nextRunAt = computeNextRun(frequency)
-                )
+            val entity = AutomationEntity(
+                id = UUID.randomUUID().toString(),
+                title = title.trim(),
+                prompt = prompt.trim(),
+                frequency = frequency.name,
+                targetKind = targetKind.name,
+                projectId = if (targetKind == ConversationKind.CODE) settings.value.activeProjectId else null,
+                enabled = true,
+                lastStatus = "Scheduled (${frequency.label})",
+                nextRunAt = computeNextRun(frequency)
             )
-            _snackbar.tryEmit("Automation created")
+            repo.upsertAutomation(entity)
+            AutomationWorker.schedule(container.context, entity)
+            _snackbar.tryEmit("Automation scheduled")
         }
     }
 
     fun toggleAutomation(entity: AutomationEntity) = viewModelScope.launch {
         val nextEnabled = !entity.enabled
-        repo.upsertAutomation(
-            entity.copy(
-                enabled = nextEnabled,
-                lastStatus = if (nextEnabled) "Active" else "Paused",
-                updatedAt = System.currentTimeMillis()
-            )
+        val updated = entity.copy(
+            enabled = nextEnabled,
+            lastStatus = if (nextEnabled) "Active" else "Paused",
+            updatedAt = System.currentTimeMillis()
         )
+        repo.upsertAutomation(updated)
+        if (nextEnabled) {
+            AutomationWorker.schedule(container.context, updated)
+        } else {
+            AutomationWorker.cancel(container.context, entity.id)
+        }
     }
 
-    fun markAutomationRan(entity: AutomationEntity) = viewModelScope.launch {
-        val freq = runCatching { AutomationFrequency.valueOf(entity.frequency) }
-            .getOrDefault(AutomationFrequency.MANUAL)
-        repo.upsertAutomation(
-            entity.copy(
-                lastRunAt = System.currentTimeMillis(),
-                lastStatus = "Sent to ${entity.targetKind.lowercase().replaceFirstChar { it.uppercase() }}",
-                nextRunAt = computeNextRun(freq),
-                updatedAt = System.currentTimeMillis()
-            )
-        )
+    /** Runs the automation once, right now, in the background — the same worker the schedule uses. */
+    fun runAutomationNow(entity: AutomationEntity) = viewModelScope.launch {
+        AutomationWorker.runOnce(container.context, entity)
+        _snackbar.tryEmit("Running \"${entity.title}\" now")
     }
 
     fun deleteAutomation(id: String) = viewModelScope.launch {
+        AutomationWorker.cancel(container.context, id)
         repo.deleteAutomation(id)
         _snackbar.tryEmit("Automation deleted")
     }

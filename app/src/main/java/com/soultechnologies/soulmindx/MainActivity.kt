@@ -50,6 +50,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.soultechnologies.soulmindx.core.ConversationKind
+import com.soultechnologies.soulmindx.ui.screens.AppLockScreen
 import com.soultechnologies.soulmindx.ui.screens.ConversationScreen
 import com.soultechnologies.soulmindx.ui.screens.SettingsScreen
 import com.soultechnologies.soulmindx.ui.screens.WorkspaceScreen
@@ -75,6 +76,13 @@ private enum class AppDestination(
 }
 
 class MainActivity : ComponentActivity() {
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == com.soultechnologies.soulmindx.security.AppLockGate.REQUEST_UNLOCK) {
+            com.soultechnologies.soulmindx.security.UnlockBus.result.value = resultCode == RESULT_OK
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -90,6 +98,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SoulMindXRoot(container: AppContainer) {
+    val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
+    var unlocked by remember { mutableStateOf(!lockSettings.appLockEnabled) }
+    if (!unlocked) {
+        AppLockScreen(onUnlocked = { unlocked = true })
+        return
+    }
     val codeVm: ConversationViewModel = viewModel(
         key = "code_vm",
         factory = simpleFactory { ConversationViewModel(container, ConversationKind.CODE) }

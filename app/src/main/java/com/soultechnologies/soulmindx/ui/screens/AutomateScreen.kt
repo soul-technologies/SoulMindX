@@ -150,10 +150,7 @@ fun AutomateScreen(
                                     Spacer(Modifier.height(8.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(
-                                            onClick = {
-                                                viewModel.markAutomationRan(auto)
-                                                onRunPrompt(targetKind, auto.prompt)
-                                            },
+                                            onClick = { viewModel.runAutomationNow(auto) },
                                             modifier = Modifier.height(40.dp)
                                         ) {
                                             Icon(Icons.Default.PlayArrow, null, Modifier.size(16.dp))

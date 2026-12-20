@@ -20,6 +20,9 @@ import java.util.concurrent.TimeUnit
 class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
+    /** Application context, for components that need to register work or services. */
+    val context: Context get() = appContext
+
     val settings: SettingsRepository by lazy {
         SettingsRepository(appContext)
     }
