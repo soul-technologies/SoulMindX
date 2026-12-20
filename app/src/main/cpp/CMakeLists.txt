@@ -23,12 +23,12 @@ set(LLAMA_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_TOOLS OFF CACHE BOOL "" FORCE)
 set(LLAMA_BUILD_SERVER OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_COMMON OFF CACHE BOOL "" FORCE)
-set(LLAMA_BUILD_MTMD OFF CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_COMMON ON CACHE BOOL "" FORCE)
+set(LLAMA_BUILD_MTMD ON CACHE BOOL "" FORCE)
 set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 set(GGML_NATIVE OFF CACHE BOOL "" FORCE)
 set(GGML_OPENMP OFF CACHE BOOL "" FORCE)
-set(GGML_BACKEND_DL OFF CACHE BOOL "" FORCE)
+set(GGML_BACKEND_DL ON CACHE BOOL "" FORCE)
 set(GGML_LLAMAFILE OFF CACHE BOOL "" FORCE)
 set(LLAMA_REVISION 19cce6919992fdffd92e0ac152caaf1e2b8f254e)
 FetchContent_Declare(llama
@@ -38,7 +38,9 @@ FetchContent_Declare(llama
 FetchContent_MakeAvailable(llama)
 
 if(ANDROID)
-    add_library(harness_local SHARED local_model.cpp)
-    target_link_libraries(harness_local PRIVATE llama android log)
+    # local_model.cpp is the simple generate path; local_chat.cpp is the chat path that
+    # renders tool definitions through the model's own template (llama.cpp common).
+    add_library(harness_local SHARED local_model.cpp local_chat.cpp)
+    target_link_libraries(harness_local PRIVATE llama llama-common mtmd android log)
     target_link_options(harness_local PRIVATE "-Wl,-z,max-page-size=16384")
 endif()
