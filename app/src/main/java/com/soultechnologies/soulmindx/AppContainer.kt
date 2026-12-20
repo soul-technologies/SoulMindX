@@ -33,6 +33,16 @@ class AppContainer(context: Context) {
         com.soultechnologies.soulmindx.update.UpdateManager(appContext)
     }
 
+    /** Reminders he set, and the alarm that fires them. */
+    val reminders: com.soultechnologies.soulmindx.reminder.ReminderStore by lazy {
+        com.soultechnologies.soulmindx.reminder.ReminderStore(appContext)
+    }
+
+    /** Wakes the phone for a reminder: exact when Android allows it, otherwise as close as it allows. */
+    val reminderScheduler: com.soultechnologies.soulmindx.reminder.ReminderScheduler by lazy {
+        com.soultechnologies.soulmindx.reminder.ReminderScheduler(appContext)
+    }
+
     val settings: SettingsRepository by lazy {
         SettingsRepository(appContext)
     }
@@ -101,7 +111,10 @@ class AppContainer(context: Context) {
             workspaceManager = workspaceManager,
             mcpRepository = mcpRepository,
             deviceShell = deviceShell,
-            extraProviders = listOf(com.soultechnologies.soulmindx.tools.ScreenTools()),
+            extraProviders = listOf(
+                com.soultechnologies.soulmindx.tools.ScreenTools(),
+                com.soultechnologies.soulmindx.tools.ReminderTools(reminders, reminderScheduler)
+            ),
             toolApproval = toolApproval,
             userTools = userTools
         )
