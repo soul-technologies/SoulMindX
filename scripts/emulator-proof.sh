@@ -112,7 +112,9 @@ poll_status() {
   return 1
 }
 
+adb logcat -d -s AutomationWorker:I > "$OUT/automation.txt" 2>&1 || true
 poll_status automation_status || fail=1
+adb logcat -d -s AutomationWorker:I >> "$OUT/automation.txt" 2>&1 || true
 
 # The screen proofs need a real screen in front of the app. Dismiss anything left over from
 # the earlier ops (an ANR dialog would otherwise be what gets tapped), then open Settings.

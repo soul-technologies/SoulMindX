@@ -63,6 +63,7 @@ class AutomationWorker(
             return Result.success()
         }
 
+        android.util.Log.i("AutomationWorker", "run ${automation.id} provider=$provider model=$model base=$baseUrl")
         val kind = runCatching { ConversationKind.valueOf(automation.targetKind) }.getOrDefault(ConversationKind.CHAT)
         val projectFolder = repo.getProject(settings.activeProjectId)?.folderName ?: "starter-app"
         // No screen is in front of him: a tool that needs approval reports the request
@@ -106,6 +107,7 @@ class AutomationWorker(
             }
         }
 
+        android.util.Log.i("AutomationWorker", "chat finished for ${automation.id}: text=${text.length} chars failure=$failure")
         val answer = text.toString().trim()
         if (answer.isNotEmpty() || failure == null) {
             repo.addMessage(

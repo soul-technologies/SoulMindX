@@ -55,8 +55,8 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         if (call.name in settings.autoApproveTools()) return ApprovalDecision.APPROVED
         val request = describe(spec, call)
         if (!interactive) {
-            // Nobody is here to answer: report it and let the app ask when he opens it.
-            _pending.value = request
+            // Nobody is here to answer, so no card is left waiting on a screen he cannot see:
+            // the caller reports the request in the automation's own status and notification.
             return ApprovalDecision.PENDING
         }
         val answer = CompletableDeferred<Boolean>()

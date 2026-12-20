@@ -20,7 +20,13 @@ class Handler(BaseHTTPRequestHandler):
         length = int(self.headers.get("Content-Length", 0))
         body = self.rfile.read(length).decode("utf-8", "replace")
         second = "hello from the loop" in body and ("functionResponse" in body or '"role":"tool"' in body or "tool_result" in body)
-        if self.path.startswith("/gemini"):
+        # The automation proof asks for a plain answer, so it exercises the queue rather than tools.
+        plain = "say the proof word" in body
+        if plain:
+            chunks = [{"choices": [{"delta": {"content": "proof word"}}]},
+                      {"choices": [{"delta": {"content": ""}, "finish_reason": "stop"}]}] if self.path.startswith("/openai") \
+                else ([GEMINI_ANSWER] if self.path.startswith("/gemini") else [ANTHROPIC_ANSWER])
+        elif self.path.startswith("/gemini"):
             chunks = [GEMINI_ANSWER] if second else [GEMINI_CALL]
         elif self.path.startswith("/anthropic"):
             chunks = [ANTHROPIC_ANSWER] if second else [ANTHROPIC_CALL, ANTHROPIC_ARGS]
