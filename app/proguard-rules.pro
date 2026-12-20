@@ -1,3 +1,4 @@
+
 # SPAKE2 registers these private native methods against a literal class name.
 -keep class com.androidharness.app.data.env.adb.PairingContext { *; }
 
@@ -47,3 +48,7 @@
 # detects their availability before using the optional implementations.
 -dontwarn com.github.luben.zstd.**
 -dontwarn org.brotli.dec.**
+
+# ErrorProne annotations are referenced by Tink (pulled in by androidx.security-crypto)
+# but are compile-time only and never shipped, so R8 must not fail on them.
+-dontwarn com.google.errorprone.annotations.**
