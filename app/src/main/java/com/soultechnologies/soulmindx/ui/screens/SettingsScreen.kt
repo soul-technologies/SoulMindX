@@ -132,9 +132,7 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        // The local engine appears here only once its model picker is wired; until then it is
-        // not offered, because a provider row that cannot run would be a screen that lies.
-        items(ProviderKind.entries.filter { it != ProviderKind.ON_DEVICE }, key = { it.name }) { kind ->
+        items(ProviderKind.entries, key = { it.name }) { kind ->
             val isActive = settings.activeProviderKind == kind
             val isConfigured = configured.contains(kind)
             val status = testState.statusByKind[kind]
@@ -156,6 +154,9 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                             Text(kind.displayName, style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = when {
+                                    kind == ProviderKind.ON_DEVICE && isActive ->
+                                        "Active • ${settings.activeModel.substringAfterLast('/').ifBlank { "no model chosen" }}"
+                                    kind == ProviderKind.ON_DEVICE -> "Choose a model in Tools → GGUF"
                                     isActive && isConfigured -> "Active • Key configured"
                                     isActive && !kind.requiresApiKey -> "Active • Local endpoint"
                                     isActive -> "Active • Needs API key"
@@ -167,8 +168,15 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                                 else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        OutlinedButton(onClick = { editingKind = kind }) {
-                            Text("Configure")
+                        if (kind == ProviderKind.ON_DEVICE) {
+                            // Its one setting is the model file, and that lives on the GGUF screen.
+                            OutlinedButton(onClick = { viewModel.selectActiveProvider(kind) }) {
+                                Text("Use")
+                            }
+                        } else {
+                            OutlinedButton(onClick = { editingKind = kind }) {
+                                Text("Configure")
+                            }
                         }
                     }
                     if (!status.isNullOrBlank()) {

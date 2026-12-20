@@ -87,7 +87,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. This screen inspects a model file; it does not run it. On-device inference is not in this build yet. To chat with a model now, run llama-server or Ollama on a computer and point OpenAI / Compatible at that address in Settings; the ready-made command below is what to run there.",
+                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. Tap Run on this phone to make it the engine that answers: llama.cpp runs it here, with no server and no key. A model that does not fit this phone is refused before it loads. The command below is only for running it on a computer instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -153,6 +153,11 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Button(onClick = { viewModel.runModelOnDevice(model) }) {
+                                Icon(Icons.Default.Memory, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Run on this phone")
+                            }
                             Button(onClick = { viewModel.activateLocalServerForModel(model) }) {
                                 Icon(Icons.Default.PlayArrow, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))

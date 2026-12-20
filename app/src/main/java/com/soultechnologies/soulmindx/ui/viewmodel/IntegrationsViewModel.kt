@@ -435,6 +435,12 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         _snackbar.tryEmit("Updated parameters for ${model.displayName}")
     }
 
+    /** Make a model the app runs itself: the on-device engine, chosen here and nowhere else. */
+    fun runModelOnDevice(model: LocalGgufModel) = viewModelScope.launch {
+        container.settings.updateProvider(ProviderKind.ON_DEVICE, model.uriString, "")
+        _snackbar.tryEmit("On-device engine: ${model.displayName}. Chat and code now run on this phone.")
+    }
+
     fun deleteGgufModel(id: String) = viewModelScope.launch {
         container.localModels.deleteModel(id)
         _snackbar.tryEmit("Removed GGUF entry")
