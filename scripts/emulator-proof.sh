@@ -46,7 +46,7 @@ prove() {
   adb logcat -c
   adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op "$op" "$@" > /dev/null 2>&1
   local waited=0 line=""
-  while [ "$waited" -lt 100 ]; do
+  while [ "$waited" -lt 120 ]; do
     line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT $op ::" | tail -1)
     [ -n "$line" ] && break
     sleep 2
@@ -63,13 +63,16 @@ prove() {
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 5
 
-prove tool_loop --ei port "$PORT"
+prove tool_loop --ei port "$PORT" --es host 10.0.2.2
 prove file_tools
-prove automation --ei port "$PORT"
+prove automation --ei port "$PORT" --es host 10.0.2.2
+prove automation_status
 
-# The screen proofs need Settings in front of the app, because that is what a person sees.
+# The screen proofs need a real screen in front of the app. Dismiss anything left over from
+# the earlier ops (an ANR dialog would otherwise be what gets tapped), then open Settings.
+adb shell input keyevent KEYCODE_BACK
 adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
-sleep 4
+sleep 5
 prove screen_read
 prove screen_tap
 prove stop

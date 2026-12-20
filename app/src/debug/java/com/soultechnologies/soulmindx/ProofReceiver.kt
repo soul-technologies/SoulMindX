@@ -35,26 +35,28 @@ class ProofReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val op = intent.getStringExtra("op").orEmpty()
         val port = intent.getIntExtra("port", 0)
-        val result = runCatching { runBlocking { run(context.applicationContext, op, port) } }
+        val host = intent.getStringExtra("host") ?: "10.0.2.2"
+        val result = runCatching { runBlocking { run(context.applicationContext, op, port, host) } }
             .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
         Log.i(TAG, "RESULT $op :: $result")
     }
 
-    private suspend fun run(context: Context, op: String, port: Int): String {
+    private suspend fun run(context: Context, op: String, port: Int, host: String): String {
         val container = AppContainer(context)
         return when (op) {
-            "tool_loop" -> toolLoop(container, port)
+            "tool_loop" -> toolLoop(container, host, port)
             "file_tools" -> fileTools(container)
             "screen_read" -> screenRead()
             "screen_tap" -> screenTap()
             "stop" -> {
-                val service = AppControlService.instance ?: return "FAIL app control not connected"
+                val service = serviceOrNull() ?: return "FAIL app control not connected"
                 service.stop()
                 "PASS stopped=${service.isStopped()} message=${service.stoppedMessage()}"
             }
-            "automation" -> automation(container, port)
+            "automation" -> automation(container, host, port)
+            "automation_status" -> automationStatus(container)
             "screen_read_lock" -> {
-                val service = AppControlService.instance ?: return "FAIL app control not connected"
+                val service = serviceOrNull() ?: return "FAIL app control not connected"
                 val labels = service.read().map { it.label }.filter { it.isNotBlank() }.joinToString(" | ")
                 if (labels.contains("locked", ignoreCase = true)) {
                     "PASS lock screen in front of the app: $labels"
@@ -74,7 +76,7 @@ class ProofReceiver : BroadcastReceiver() {
         }
     }
 
-    private suspend fun toolLoop(container: AppContainer, port: Int): String {
+    private suspend fun toolLoop(container: AppContainer, host: String, port: Int): String {
         if (port == 0) return "FAIL no mock port"
         val folder = "proof-project"
         container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
@@ -86,7 +88,7 @@ class ProofReceiver : BroadcastReceiver() {
         val events = ChatEngine(container.aiClient).run(
             AiRequestConfig(
                 kind = ProviderKind.OPENAI_COMPAT,
-                baseUrl = "http://127.0.0.1:$port/openai",
+                baseUrl = "http://$host:$port/openai",
                 model = "proof-model",
                 apiKey = "proof-key",
                 systemPrompt = "proof",
@@ -139,27 +141,30 @@ class ProofReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun screenRead(): String {
-        val service = AppControlService.instance ?: return "FAIL app control not connected"
+    private suspend fun screenRead(): String {
+        val service = serviceOrNull() ?: return "FAIL app control not connected"
         val rows = service.read()
         if (rows.isEmpty()) return "FAIL no rows"
         val labelled = rows.count { it.label.isNotBlank() }
         return "PASS package=${service.foregroundPackage()} rows=${rows.size} labelled=$labelled"
     }
 
-    private fun screenTap(): String {
-        val service = AppControlService.instance ?: return "FAIL app control not connected"
+    private suspend fun screenTap(): String {
+        val service = serviceOrNull() ?: return "FAIL app control not connected"
         val rows = service.read()
-        val target = rows.firstOrNull { it.clickable && it.label.isNotBlank() }
-            ?: return "FAIL no tappable labelled row"
+        // Never tap a dialog button that would kill the app: the proof must not knock itself over.
+        val target = rows.firstOrNull {
+            it.clickable && it.label.isNotBlank() &&
+                !it.label.equals("Close app", true) && !it.label.equals("Wait", true)
+        } ?: return "FAIL no tappable labelled row"
         val error = service.tap(target)
         return if (error == null) "PASS tapped='${target.label}'" else "FAIL tap='$error'"
     }
 
-    private suspend fun automation(container: AppContainer, port: Int): String {
+    private suspend fun automation(container: AppContainer, host: String, port: Int): String {
         if (port == 0) return "FAIL no mock port"
         container.keyVault.setApiKey(ProviderKind.OPENAI_COMPAT, "proof-key")
-        container.keyVault.setBaseUrlOverride(ProviderKind.OPENAI_COMPAT, "http://127.0.0.1:$port/openai")
+        container.keyVault.setBaseUrlOverride(ProviderKind.OPENAI_COMPAT, "http://$host:$port/openai")
         container.settings.updateProvider(ProviderKind.OPENAI_COMPAT, "proof-model", "")
 
         val id = UUID.randomUUID().toString()
@@ -176,20 +181,38 @@ class ProofReceiver : BroadcastReceiver() {
         )
         container.repository.upsertAutomation(automation)
         AutomationWorker.runOnce(container.context, automation)
+        lastAutomationId = id
+        return "PASS enqueued"
+    }
 
-        val deadline = System.currentTimeMillis() + 90_000
+    private suspend fun automationStatus(container: AppContainer): String {
+        val deadline = System.currentTimeMillis() + 60_000
         var status = ""
         while (System.currentTimeMillis() < deadline) {
+            // Find the row by title so this works even when the process was restarted between ops.
             status = container.repository.observeAutomations().first()
-                .firstOrNull { it.id == id }?.lastStatus.orEmpty()
+                .firstOrNull { it.title == "Proof automation" }?.lastStatus.orEmpty()
             if (status.startsWith("Ran:") || status.startsWith("Failed:") || status.startsWith("Skipped:")) break
             kotlinx.coroutines.delay(1000)
         }
         return if (status.startsWith("Ran:")) "PASS status='$status'" else "FAIL status='$status'"
     }
 
+    /** Waits for the accessibility service to be bound, which can lag a fresh process. */
+    private suspend fun serviceOrNull(waitMs: Long = 15_000): AppControlService? {
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            AppControlService.instance?.let { return it }
+            kotlinx.coroutines.delay(500)
+        }
+        return AppControlService.instance
+    }
+
     companion object {
         const val TAG = "PROOF"
         const val ACTION = "com.soultechnologies.soulmindx.PROOF"
+
+        @Volatile
+        private var lastAutomationId: String? = null
     }
 }
