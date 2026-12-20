@@ -117,6 +117,10 @@ class ProofReceiver : BroadcastReceiver() {
             "local_cancel" -> localCancel(container, intentModel)
             "local_download" -> localDownload(container, host, port, intentBytes, intentUrl)
             "adb_pairing" -> adbPairing(context)
+            "reminder_state" -> reminderState(context, container)
+            "reminder_create" -> reminderCreate(container)
+            "reminder_fire" -> reminderFire(context, container)
+            "reminder_dismiss" -> reminderDismiss(context, container)
             else -> "FAIL unknown op '$op'"
         }
     }
@@ -605,6 +609,76 @@ class ProofReceiver : BroadcastReceiver() {
     }
 
     /** The line under every reply: which engine answered, built by the function the UI renders. */
+    /**
+     * Reminders, proved the way the app actually does it: a real record, a real alarm handed to
+     * the system, a real notification posted through the call channel, and the dismiss path.
+     */
+    private fun reminderState(
+        context: Context,
+        container: AppContainer
+    ): String {
+        val notifications = if (Build.VERSION.SDK_INT >= 33) {
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+        val exact = container.reminderScheduler.canScheduleExact()
+        val fullScreen = com.soultechnologies.soulmindx.reminder.ReminderNotifier.canUseFullScreen(context)
+        val default = container.reminders.defaultMode().key
+        val count = container.reminders.all().size
+        val line = "PASS notifications=$notifications exact=$exact fullscreen=$fullScreen default=$default reminders=$count"
+        // A reminder that cannot arrive is a failure of the reminder, not of the proof.
+        return if (notifications) line else "FAIL notifications are off: $line"
+    }
+
+    private fun reminderCreate(container: AppContainer): String {
+        val store = container.reminders
+        val reminder = store.add(
+            "اتصل بأمك",
+            System.currentTimeMillis() + 180_000L,
+            com.soultechnologies.soulmindx.reminder.ReminderMode.CALL
+        )
+        val scheduled = container.reminderScheduler.schedule(reminder)
+        if (!scheduled) {
+            store.remove(reminder.id)
+            return "FAIL the system refused the alarm"
+        }
+        val stored = store.find(reminder.id) != null
+        return "PASS scheduled=${reminder.id.take(8)} mode=${reminder.mode.key} " +
+            "in=${reminder.minutesLeft()}min stored=$stored count=${store.all().size}"
+    }
+
+    private fun reminderFire(context: Context, container: AppContainer): String {
+        val store = container.reminders
+        val reminder = store.all().lastOrNull { !it.delivered }
+            ?: store.add(
+                "اتصل بأمك",
+                System.currentTimeMillis() + 180_000L,
+                com.soultechnologies.soulmindx.reminder.ReminderMode.CALL
+            )
+        com.soultechnologies.soulmindx.reminder.ReminderNotifier.show(context, reminder)
+        Thread.sleep(2000)
+        val showing = com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)
+        return if (showing) {
+            "PASS notification posted id=${reminder.id.take(8)} mode=${reminder.mode.key} " +
+                "call_channel=${reminder.mode == com.soultechnologies.soulmindx.reminder.ReminderMode.CALL}"
+        } else {
+            "FAIL no reminder notification on screen"
+        }
+    }
+
+    private fun reminderDismiss(context: Context, container: AppContainer): String {
+        val store = container.reminders
+        val reminder = store.all().lastOrNull { !it.delivered } ?: return "FAIL no reminder to dismiss"
+        store.markDelivered(reminder.id)
+        com.soultechnologies.soulmindx.reminder.ReminderNotifier.dismiss(context, reminder.id)
+        Thread.sleep(1000)
+        val gone = !com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)
+        val delivered = store.find(reminder.id)?.delivered == true
+        return if (gone && delivered) "PASS dismissed and marked delivered" else "FAIL gone=$gone delivered=$delivered"
+    }
+
     private fun engineBadge(): String {
         val expected = mapOf(
             ProviderKind.GEMINI to "Google Gemini",
