@@ -18,6 +18,7 @@ import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.data.db.AutomationEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
