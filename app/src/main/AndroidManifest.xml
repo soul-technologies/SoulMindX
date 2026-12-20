@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -48,6 +49,14 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/app_control_service" />
         </service>
+
+        <!-- A model download keeps running while the screen is off, so WorkManager runs it
+             as a data-sync foreground service. Android 14 and later refuse a foreground
+             service that does not declare its type, so this declares it here. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <!-- The downloaded update APK, readable by Android's installer and nothing else. -->
         <provider
