@@ -170,8 +170,11 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                         }
                         if (kind == ProviderKind.ON_DEVICE) {
                             // Its one setting is the model file, and that lives on the GGUF screen.
-                            OutlinedButton(onClick = { viewModel.selectActiveProvider(kind) }) {
-                                Text("Use")
+                            // Without a file there is nothing to switch to, so the row says where.
+                            if (settings.activeModel.isNotBlank()) {
+                                OutlinedButton(onClick = { viewModel.selectActiveProvider(kind) }) {
+                                    Text("Use")
+                                }
                             }
                         } else {
                             OutlinedButton(onClick = { editingKind = kind }) {

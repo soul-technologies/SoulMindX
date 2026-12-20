@@ -60,6 +60,19 @@ class LocalTransport(private val context: Context) {
             tools = config.tools,
             thinking = false,
         )
+        val splitter = LocalReasoningStream()
+        fun emit(event: LocalEvent) {
+            when (event) {
+                is LocalEvent.Text -> {
+                    text.append(event.delta)
+                    trySend(AiStreamEvent.Delta(event.delta))
+                }
+                is LocalEvent.Thinking -> {
+                    thinking.append(event.delta)
+                    trySend(AiStreamEvent.Thinking(event.delta))
+                }
+            }
+        }
         val worker = launch(Dispatchers.IO) {
             try {
                 val raw = lib.generateChat(
@@ -78,18 +91,7 @@ class LocalTransport(private val context: Context) {
                     object : LocalNative.ChatCallback {
                         override fun onEvent(bytes: ByteArray): Boolean {
                             if (firstTokenAt.get() == 0L) firstTokenAt.set(System.currentTimeMillis())
-                            LocalChatCodec.events(bytes.toString(Charsets.UTF_8)).forEach { event ->
-                                when (event) {
-                                    is LocalEvent.Text -> {
-                                        text.append(event.delta)
-                                        trySend(AiStreamEvent.Delta(event.delta))
-                                    }
-                                    is LocalEvent.Thinking -> {
-                                        thinking.append(event.delta)
-                                        trySend(AiStreamEvent.Thinking(event.delta))
-                                    }
-                                }
-                            }
+                            splitter.events(bytes.toString(Charsets.UTF_8)).forEach(::emit)
                             return true
                         }
 
@@ -99,6 +101,7 @@ class LocalTransport(private val context: Context) {
                         }
                     },
                 )
+                splitter.finish().forEach(::emit)
                 val result = runCatching { Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject }
                     .getOrElse { JsonObject(emptyMap()) }
                 val finish = LocalChatCodec.finish(result, config.tools)

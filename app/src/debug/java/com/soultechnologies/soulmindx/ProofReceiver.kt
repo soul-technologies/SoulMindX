@@ -101,6 +101,7 @@ class ProofReceiver : BroadcastReceiver() {
             "user_tool" -> userTool(container)
             "local_engine" -> localEngine(container, intentModel)
             "local_tool_loop" -> localToolLoop(container)
+            "local_thinking" -> localThinking()
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -350,6 +351,43 @@ class ProofReceiver : BroadcastReceiver() {
         } else {
             "FAIL offered=$offered result='${result.content}'"
         }
+    }
+
+    /**
+     * The thinking splitter: a model whose template leaves think markers in its text still
+     * shows the reasoning apart from the answer, and no half marker ever reaches the chat.
+     */
+    private fun localThinking(): String {
+        val splitter = com.soultechnologies.soulmindx.integrations.local.LocalReasoningStream()
+        val thinking = StringBuilder()
+        val answer = StringBuilder()
+        fun take(events: List<com.soultechnologies.soulmindx.integrations.local.LocalEvent>) {
+            events.forEach {
+                when (it) {
+                    is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Text -> answer.append(it.delta)
+                    is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Thinking -> thinking.append(it.delta)
+                }
+            }
+        }
+        // Streamed in pieces, the way a model emits them, with the marker split across chunks.
+        listOf("<thi", "nk>", "weighing it", " up</thi", "nk>", "The answer.").forEach { piece ->
+            take(splitter.events("{\"text\":\"$piece\"}"))
+        }
+        take(splitter.finish())
+        if (thinking.toString() != "weighing it up") {
+            return "FAIL reasoning came out as '${thinking}'"
+        }
+        if (answer.toString() != "The answer.") {
+            return "FAIL answer came out as '${answer}'"
+        }
+        // A template that already separates them must pass straight through.
+        val native = com.soultechnologies.soulmindx.integrations.local.LocalReasoningStream()
+        val nativeEvents = native.events("{\"thinking\":\"plan\",\"text\":\"done\"}")
+        val kinds = nativeEvents.joinToString(",") {
+            if (it is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Thinking) "thinking" else "text"
+        }
+        if (kinds != "thinking,text") return "FAIL the separated template produced $kinds"
+        return "PASS markers split across chunks: reasoning='$thinking' answer='$answer'; separated template passthrough=$kinds"
     }
 
     /**
