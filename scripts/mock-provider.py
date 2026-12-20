@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in provider for the proofs: speaks Gemini, OpenAI and Anthropic SSE, asks for one
 tool call on the first turn and answers once it sees the tool result."""
-import json, sys
+import json, os, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 GEMINI_CALL = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "write_file", "args": {"path": "proof.txt", "content": "hello from the loop"}}}]}}]}
@@ -13,8 +13,24 @@ ANTHROPIC_ARGS = {"type": "content_block_delta", "index": 0, "delta": {"type": "
 ANTHROPIC_ANSWER = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "done"}}
 
 class Handler(BaseHTTPRequestHandler):
+    # A model file for the download proof: served from the path given on the command line.
+    fixture = sys.argv[2] if len(sys.argv) > 2 else ""
+
     protocol_version = "HTTP/1.1"
     def log_message(self, *a): pass
+
+    def do_GET(self):
+        path = Handler.fixture
+        if not path or not os.path.isfile(path):
+            self.send_response(404); self.send_header("Content-Length", "0"); self.end_headers(); return
+        body = open(path, "rb").read()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Connection", "close")
+        self.close_connection = True
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         length = int(self.headers.get("Content-Length", 0))

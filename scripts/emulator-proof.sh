@@ -21,7 +21,9 @@ fail=0
 
 echo "apk: $APK" | tee "$OUT/0-setup.txt"
 
-python3 scripts/mock-provider.py "$PORT" &
+# The download proof gets a real GGUF header from the same model the engine loads.
+rm -f /tmp/mock-model.gguf
+python3 scripts/mock-provider.py "$PORT" /tmp/mock-model.gguf &
 MOCK_PID=$!
 sleep 1
 echo "mock provider on port $PORT (pid $MOCK_PID)" | tee -a "$OUT/0-setup.txt"
@@ -84,6 +86,8 @@ if curl -sSL -o /tmp/proof-model.gguf "$MODEL_URL" && [ -s /tmp/proof-model.gguf
   adb shell ls -l "$MODEL_DIR" >> "$OUT/0-setup.txt" 2>&1
   prove local_engine --es model "$MODEL_DIR/proof-model.gguf"
   prove local_cancel --es model "$MODEL_DIR/proof-model.gguf"
+  head -c 65536 /tmp/proof-model.gguf > /tmp/mock-model.gguf
+  prove local_download --es host 10.0.2.2 --ei port "$PORT" --ei bytes 65536
 else
   echo "RESULT local_engine :: FAIL the proof model could not be downloaded" | tee -a "$OUT/proofs.txt"
   fail=1

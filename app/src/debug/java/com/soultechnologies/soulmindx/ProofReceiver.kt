@@ -50,19 +50,29 @@ class ProofReceiver : BroadcastReceiver() {
         val op = intent.getStringExtra("op").orEmpty()
         val port = intent.getIntExtra("port", 0)
         val host = intent.getStringExtra("host") ?: "10.0.2.2"
+        val bytes = intent.getIntExtra("bytes", 0)
         val appContext = context.applicationContext
         // Never block the main thread here: a long proof would freeze the UI and the system
         // would put an ANR dialog in front of the screen the next proof has to read.
         val pending = goAsync()
         scope.launch {
-            val result = runCatching { run(appContext, op, port, host, intent.getStringExtra("model").orEmpty()) }
+            val result = runCatching {
+                run(appContext, op, port, host, intent.getStringExtra("model").orEmpty(), bytes)
+            }
                 .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, "RESULT $op :: $result")
             runCatching { pending.finish() }
         }
     }
 
-    private suspend fun run(context: Context, op: String, port: Int, host: String, intentModel: String = ""): String {
+    private suspend fun run(
+        context: Context,
+        op: String,
+        port: Int,
+        host: String,
+        intentModel: String = "",
+        intentBytes: Int = 0,
+    ): String {
         // The app process already owns one container; a second one would open the same
         // DataStore file twice, which Android refuses.
         val container = (context.applicationContext as SoulMindXApp).container
@@ -103,6 +113,7 @@ class ProofReceiver : BroadcastReceiver() {
             "local_tool_loop" -> localToolLoop(container)
             "local_thinking" -> localThinking()
             "local_cancel" -> localCancel(container, intentModel)
+            "local_download" -> localDownload(container, host, port, intentBytes)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -351,6 +362,54 @@ class ProofReceiver : BroadcastReceiver() {
             "PASS registered at runtime, offered to the model and ran: ${result.content.lineSequence().last()}"
         } else {
             "FAIL offered=$offered result='${result.content}'"
+        }
+    }
+
+    /**
+     * The model download path: a real transfer into the app's own model store, then the
+     * GGUF check the store runs before it calls a file a model.
+     */
+    private suspend fun localDownload(container: AppContainer, host: String, port: Int, bytes: Int): String {
+        if (port == 0) return "FAIL no mock port"
+        if (bytes <= 0) return "FAIL no size given"
+        val manager = container.localModelManager
+        val id = "proof-download"
+        runCatching { manager.remove(id) }
+        val spec = com.soultechnologies.soulmindx.integrations.local.LocalModelSpec(
+            id = id,
+            title = "proof-download",
+            repository = "",
+            revision = "",
+            filename = "mock-model.gguf",
+            bytes = bytes.toLong(),
+            sha256 = "",
+            minimumRamGiB = 1,
+            kvBytesPerToken = 0,
+            description = "Download proof.",
+            downloadUrl = "http://$host:$port/model.gguf",
+            custom = true,
+            format = com.soultechnologies.soulmindx.integrations.local.LocalModelFormat.GGUF,
+            localFile = false,
+        )
+        val started = System.currentTimeMillis()
+        manager.downloadCustom(spec)
+        val deadline = System.currentTimeMillis() + 90_000
+        var status = ""
+        var row: com.soultechnologies.soulmindx.integrations.local.LocalModelUsage? = null
+        while (System.currentTimeMillis() < deadline) {
+            row = manager.usage(manager.models.value).models.firstOrNull { it.id == id }
+            status = manager.status.value[id] ?: status
+            if (row?.complete == true) break
+            if (status.startsWith("Download failed") || status == "Paused") break
+            kotlinx.coroutines.delay(500)
+        }
+        val seconds = (System.currentTimeMillis() - started) / 1000
+        val ok = row?.complete == true && row.installedBytes == bytes.toLong()
+        runCatching { manager.remove(id) }
+        return if (ok) {
+            "PASS downloaded $bytes bytes from $host:$port in ${seconds}s, stored as a complete model"
+        } else {
+            "FAIL status='$status' stored=${row?.installedBytes ?: 0} of $bytes bytes"
         }
     }
 
