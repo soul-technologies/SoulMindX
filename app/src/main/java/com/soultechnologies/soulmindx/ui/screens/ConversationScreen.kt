@@ -86,6 +86,7 @@ fun ConversationScreen(
     onOpenSettingsProviders: () -> Unit,
     onHandoffToCode: (String) -> Unit,
     onNotify: (String) -> Unit,
+    onSpeak: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -294,7 +295,8 @@ fun ConversationScreen(
                             onToggleSave = { viewModel.toggleSaveMessage(msg) },
                             onRegenerate = { viewModel.regenerateLast() },
                             onHandoffToCode = { onHandoffToCode(msg.text.take(1600)) },
-                            onCopied = { onNotify("Copied to clipboard") }
+                            onCopied = { onNotify("Copied to clipboard") },
+                            onSpeak = { onSpeak(msg.text) }
                         )
                     }
 
