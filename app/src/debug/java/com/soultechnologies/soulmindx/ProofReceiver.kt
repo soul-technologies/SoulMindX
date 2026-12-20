@@ -21,7 +21,10 @@ import com.soultechnologies.soulmindx.core.ProviderKind
 import com.soultechnologies.soulmindx.data.db.AutomationEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
@@ -40,9 +43,16 @@ class ProofReceiver : BroadcastReceiver() {
         val op = intent.getStringExtra("op").orEmpty()
         val port = intent.getIntExtra("port", 0)
         val host = intent.getStringExtra("host") ?: "10.0.2.2"
-        val result = runCatching { runBlocking { run(context.applicationContext, op, port, host) } }
-            .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
-        Log.i(TAG, "RESULT $op :: $result")
+        val appContext = context.applicationContext
+        // Never block the main thread here: a long proof would freeze the UI and the system
+        // would put an ANR dialog in front of the screen the next proof has to read.
+        val pending = goAsync()
+        scope.launch {
+            val result = runCatching { run(appContext, op, port, host) }
+                .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
+            Log.i(TAG, "RESULT $op :: $result")
+            runCatching { pending.finish() }
+        }
     }
 
     private suspend fun run(context: Context, op: String, port: Int, host: String): String {
@@ -259,7 +269,15 @@ class ProofReceiver : BroadcastReceiver() {
             if (status.startsWith("Ran:") || status.startsWith("Failed:") || status.startsWith("Skipped:")) break
             kotlinx.coroutines.delay(1000)
         }
-        return if (status.startsWith("Ran:")) "PASS status='$status'" else "FAIL status='$status'"
+        if (status.startsWith("Ran:")) return "PASS status='$status'"
+        // Say what the queue thinks, so a failure names the real reason instead of a guess.
+        val row = container.repository.observeAutomations().first().firstOrNull { it.title == "Proof automation" }
+        val workState = runCatching {
+            androidx.work.WorkManager.getInstance(container.context)
+                .getWorkInfosForUniqueWork("automation_${row?.id}").get()
+                .joinToString(",") { "${it.state}" }
+        }.getOrElse { "unknown (${it::class.simpleName})" }
+        return "FAIL status='$status' work=$workState"
     }
 
     /** Waits for the accessibility service to be bound, which can lag a fresh process. */
@@ -273,6 +291,9 @@ class ProofReceiver : BroadcastReceiver() {
     }
 
     companion object {
+        /** Outlives one broadcast so a proof that waits for the background queue can finish. */
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         const val TAG = "PROOF"
         const val ACTION = "com.soultechnologies.soulmindx.PROOF"
 
