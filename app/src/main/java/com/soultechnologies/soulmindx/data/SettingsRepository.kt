@@ -109,8 +109,9 @@ class SettingsRepository(private val context: Context) {
     suspend fun current(): AppSettings = stored.first()
 
     /** Tools he told the app not to ask about again. Empty until he says so, and revocable. */
-    suspend fun autoApproveTools(): Set<String> =
-        runCatching { stored.first()[Keys.AUTO_APPROVE_TOOLS] ?: emptySet() }.getOrDefault(emptySet())
+    suspend fun autoApproveTools(): Set<String> = runCatching {
+        context.soulMindXDataStore.data.first()[Keys.AUTO_APPROVE_TOOLS] ?: emptySet()
+    }.getOrDefault(emptySet())
 
     suspend fun setAutoApprove(tool: String, enabled: Boolean) = edit { prefs ->
         val current = prefs[Keys.AUTO_APPROVE_TOOLS].orEmpty()
