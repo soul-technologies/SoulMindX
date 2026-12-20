@@ -39,8 +39,16 @@ android {
         if (hasNdk) {
             ndk {
                 // Every ABI BoringSSL is packaged for; the pairing client reports
-                // itself unavailable on any ABI that ships without it.
-                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                // itself unavailable on any ABI that ships without it. A release build
+                // ships the two phone ABIs only: x86_64 exists for the emulator that
+                // runs the proofs, and compiling the engine for it triples the native
+                // work in a build nobody installs on a phone.
+                val forDebug = gradle.startParameter.taskNames.any { it.contains("Debug", ignoreCase = true) }
+                abiFilters += if (forDebug) {
+                    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                } else {
+                    listOf("arm64-v8a", "armeabi-v7a")
+                }
             }
         }
     }
