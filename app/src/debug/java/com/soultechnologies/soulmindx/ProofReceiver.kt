@@ -20,6 +20,11 @@ import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
 import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.data.db.AutomationEntity
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.CoroutineScope
@@ -95,6 +100,7 @@ class ProofReceiver : BroadcastReceiver() {
             "approval_gate" -> approvalGate(container)
             "user_tool" -> userTool(container)
             "local_engine" -> localEngine(container, intentModel)
+            "local_tool_loop" -> localToolLoop(container)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -344,6 +350,77 @@ class ProofReceiver : BroadcastReceiver() {
         } else {
             "FAIL offered=$offered result='${result.content}'"
         }
+    }
+
+    /**
+     * Tool calling on the on-device engine: the local request carries the tool definitions, a
+     * local reply that asks for a tool becomes the same call the cloud path makes, that call
+     * waits for the user at the gate, and a name outside the registry is refused.
+     */
+    private suspend fun localToolLoop(container: AppContainer): String {
+        val folder = "proof-project"
+        container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
+        runCatching { container.workspaceManager.deleteEntry(folder, "local-tool.txt") }
+        val registry = container.builtinTools.build(folder, PermissionMode.CONFIRM_RISKY, interactive = true)
+        val tools = registry.specs()
+
+        val prompt = com.soultechnologies.soulmindx.integrations.local.LocalChatCodec.request(
+            system = "You are a proof.",
+            messages = listOf(com.soultechnologies.soulmindx.ai.AiPromptMessage(MessageRole.USER, "write the file")),
+            tools = tools,
+        )
+        if (!prompt.contains("write_file") || !prompt.contains("parameters")) {
+            return "FAIL the local request did not carry the tool definitions"
+        }
+
+        fun reply(name: String) = buildJsonObject {
+            put("ended", "true")
+            put("input", "11")
+            put("output", "13")
+            putJsonArray("calls") {
+                add(buildJsonObject {
+                    put("id", "local-1")
+                    put("name", name)
+                    putJsonObject("arguments") {
+                        put("path", "local-tool.txt")
+                        put("content", "local approved")
+                    }
+                })
+            }
+        }
+        val finish = com.soultechnologies.soulmindx.integrations.local.LocalChatCodec.finish(
+            reply("write_file"), tools
+        )
+        val call = finish.calls.singleOrNull()
+            ?: return "FAIL the local reply did not parse into one tool call"
+        if (finish.stopReason != "tool_calls") return "FAIL stop reason was ${finish.stopReason}"
+
+        val run = scope.async { registry.execute(call) }
+        val request = awaitPending(container.toolApproval)
+            ?: return "FAIL the local tool call did not ask for approval"
+        container.toolApproval.approve()
+        val result = run.await()
+        val written = container.workspaceManager.readFile(folder, "local-tool.txt").getOrNull()
+        if (result.isError || written != "local approved") {
+            return "FAIL an approved local tool call did not run: file='$written' result='${result.content}'"
+        }
+        container.workspaceManager.deleteEntry(folder, "local-tool.txt")
+
+        val refused = runCatching {
+            com.soultechnologies.soulmindx.integrations.local.LocalChatCodec.finish(
+                reply("definitely_not_a_tool"), tools
+            )
+        }.exceptionOrNull()?.message
+        if (refused == null || !refused.contains("unknown tool")) {
+            return "FAIL a local call to a name outside the registry was not refused: '$refused'"
+        }
+
+        val badge = ProviderKind.ON_DEVICE.badge("file:///x/proof-model.gguf", 12.34)
+        if (badge != "Local model (on device) · proof-model.gguf · 12.3 tok/s") {
+            return "FAIL the local reply line reads '$badge'"
+        }
+        return "PASS asked '${request.arabicTitle}', approved local call wrote the file, " +
+            "unknown tool refused, reply shows '$badge'"
     }
 
     /**

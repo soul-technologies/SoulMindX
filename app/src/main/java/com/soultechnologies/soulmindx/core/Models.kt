@@ -164,3 +164,18 @@ data class ProviderStatus(
  */
 fun ProviderKind.badge(model: String): String =
     if (model.isBlank()) displayName else "$displayName · $model"
+
+/**
+ * The same line, plus the measured speed when this phone's own engine answered. A local run
+ * that reports no speed leaves the line as it was rather than printing a zero.
+ */
+fun ProviderKind.badge(model: String, tokensPerSecond: Double): String {
+    val name = if (this == ProviderKind.ON_DEVICE && model.isNotBlank()) {
+        model.substringAfterLast('/').ifBlank { model }
+    } else {
+        model
+    }
+    val base = badge(name)
+    if (this != ProviderKind.ON_DEVICE || tokensPerSecond <= 0.0) return base
+    return base + " · " + String.format(java.util.Locale.US, "%.1f", tokensPerSecond) + " tok/s"
+}

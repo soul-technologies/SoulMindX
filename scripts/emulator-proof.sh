@@ -88,6 +88,7 @@ else
   fail=1
 fi
 adb logcat -d -s llama:V LocalTransport:V LocalNative:V > "$OUT/local-engine.txt" 2>&1 || true
+prove local_tool_loop
 prove adb_pairing
 prove automation --ei port "$PORT" --es host 10.0.2.2
 # The automation runs from the WorkManager queue, in whatever process the system gives it.

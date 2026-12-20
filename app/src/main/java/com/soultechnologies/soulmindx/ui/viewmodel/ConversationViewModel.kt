@@ -277,7 +277,7 @@ class ConversationViewModel(
                             thinking = accumulatedThinking.toString(),
                             thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
                             latencyMs = System.currentTimeMillis() - startedAt,
-                            modelUsed = provider.badge(model),
+                            modelUsed = provider.badge(model, localSpeed(provider)),
                             tools = toolActivities.toList()
                         )
                     }
@@ -369,4 +369,8 @@ class ConversationViewModel(
         AppLogger.info("ConversationViewModel", "Cleared $kind ViewModel")
         super.onCleared()
     }
+
+    /** The speed of the run that just finished, for the reply card. Cloud runs report nothing. */
+    private fun localSpeed(provider: ProviderKind): Double =
+        if (provider == ProviderKind.ON_DEVICE) container.localTransport.lastRun?.tokensPerSecond ?: 0.0 else 0.0
 }
