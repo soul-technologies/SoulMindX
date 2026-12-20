@@ -397,7 +397,7 @@ class ProofReceiver : BroadcastReceiver() {
         var status = ""
         var row: com.soultechnologies.soulmindx.integrations.local.LocalModelUsage? = null
         while (System.currentTimeMillis() < deadline) {
-            row = manager.usage(manager.models.value).models.firstOrNull { it.id == id }
+            row = manager.storageReport().models.firstOrNull { it.id == id }
             status = manager.status.value[id] ?: status
             if (row?.complete == true) break
             if (status.startsWith("Download failed") || status == "Paused") break
