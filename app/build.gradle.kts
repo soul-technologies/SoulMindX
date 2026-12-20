@@ -44,10 +44,17 @@ android {
                 // runs the proofs, and compiling the engine for it triples the native
                 // work in a build nobody installs on a phone.
                 val forDebug = gradle.startParameter.taskNames.any { it.contains("Debug", ignoreCase = true) }
-                abiFilters += if (forDebug) {
-                    listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-                } else {
-                    listOf("arm64-v8a", "armeabi-v7a")
+                // A build can narrow the ABIs with -PsmxAbis=arm64-v8a, which is how a lean
+                // single-ABI build for a phone that refuses the fat one is produced. With no
+                // property the ABIs are exactly what they always were.
+                val requested = (project.findProperty("smxAbis") as String?)
+                    ?.split(",")
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                abiFilters += when {
+                    !requested.isNullOrEmpty() -> requested
+                    forDebug -> listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                    else -> listOf("arm64-v8a", "armeabi-v7a")
                 }
             }
         }
@@ -101,6 +108,11 @@ android {
     }
 
     packaging {
+        // -PsmxLegacyPackaging=true makes the installer extract the native libraries instead of
+        // loading them straight from the APK, for a phone whose installer refuses the latter.
+        jniLibs {
+            useLegacyPackaging = (project.findProperty("smxLegacyPackaging") as String?)?.toBoolean() ?: false
+        }
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES",
