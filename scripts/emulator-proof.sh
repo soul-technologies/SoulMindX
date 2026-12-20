@@ -30,22 +30,25 @@ echo "mock provider on port $PORT (pid $MOCK_PID)" | tee -a "$OUT/0-setup.txt"
 
 adb wait-for-device
 
-# Can a person actually update over the published 1.2.0? Install the two published files in
-# order and record exactly what Android says, instead of guessing from the file on disk.
+# Can a person actually update over an older release? Install each published version in turn,
+# then the newest published one over it, and record exactly what Android says. This answers
+# "why does his phone say App not installed" with a package manager code, not a guess.
 if [ "${INSTALL_CHECK:-1}" = "1" ]; then
-  curl -sSL -o /tmp/published-1.2.0.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.2.0/SoulMind-v1.2.0.apk" 2>/dev/null || true
-  curl -sSL -o /tmp/published-1.3.0.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.3.0/SoulMind-v1.3.0.apk" 2>/dev/null || true
-  if [ -s /tmp/published-1.2.0.apk ] && [ -s /tmp/published-1.3.0.apk ]; then
-    echo "android $(adb shell getprop ro.build.version.sdk | tr -d '\r') on $(adb shell getprop ro.product.cpu.abi | tr -d '\r')" >> "$OUT/0-setup.txt"
-    echo "install published 1.2.0: $(adb install -r /tmp/published-1.2.0.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
-    echo "install published 1.3.0 over it: $(adb install -r /tmp/published-1.3.0.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
-    if adb shell pm list packages | grep -q "$PKG"; then
-      echo "after the update attempt the package is $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -d '\r')" >> "$OUT/0-setup.txt"
-    fi
+  echo "android $(adb shell getprop ro.build.version.sdk | tr -d '\r') on $(adb shell getprop ro.product.cpu.abi | tr -d '\r')" >> "$OUT/0-setup.txt"
+  for BASE in v1.0.0 v1.1.0 v1.2.0; do
+    curl -sSL -o "/tmp/base-$BASE.apk" "https://github.com/soul-technologies/SoulMindX/releases/download/$BASE/SoulMind-$BASE.apk" 2>/dev/null || true
+  done
+  curl -sSL -o /tmp/newest.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.3.0/SoulMind-v1.3.0.apk" 2>/dev/null || true
+  for BASE in v1.0.0 v1.1.0 v1.2.0; do
     adb uninstall "$PKG" > /dev/null 2>&1 || true
-  else
-    echo "could not download the published apks for the install check" >> "$OUT/0-setup.txt"
-  fi
+    [ -s "/tmp/base-$BASE.apk" ] || { echo "install $BASE: could not download" >> "$OUT/0-setup.txt"; continue; }
+    echo "install $BASE: $(adb install -r "/tmp/base-$BASE.apk" 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
+    echo "install v1.3.0 over $BASE: $(adb install -r /tmp/newest.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
+    if adb shell pm list packages | grep -q "$PKG"; then
+      echo "after $BASE + 1.3.0 the package reports $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -d '\r')" >> "$OUT/0-setup.txt"
+    fi
+  done
+  adb uninstall "$PKG" > /dev/null 2>&1 || true
 fi
 
 adb install -r "$APK" 2>&1 | tee -a "$OUT/0-setup.txt"
