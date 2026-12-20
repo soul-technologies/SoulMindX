@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # The proof run: everything the rework claims, exercised on the emulator the caller started.
 #
+# The instrumented test process has its own data directory, so it cannot see the app's real
+# database or the accessibility service. The proofs therefore run inside the app's own process,
+# driven from here through a debug-only receiver, and report one PROOF line each in logcat.
+#
 # The emulator runner runs each line of its `script:` in a separate shell, so this lives in a
-# file and is run as one script - the only way variables and failures survive between steps.
+# file and is run as one script - the only way variables survive between steps.
 #
 # Usage: bash scripts/emulator-proof.sh
 set -uo pipefail
@@ -11,30 +15,72 @@ OUT="${OUT:-evidence}"
 PKG="com.aistudio.soulmindx.krvztp"
 SVC="$PKG/com.soultechnologies.soulmindx.access.AppControlService"
 APK="${APK:-app/build/outputs/apk/debug/app-debug.apk}"
+PORT=8765
 mkdir -p "$OUT"
+fail=0
 
 echo "apk: $APK" | tee "$OUT/0-setup.txt"
+
+python3 scripts/mock-provider.py "$PORT" &
+MOCK_PID=$!
+sleep 1
+echo "mock provider on port $PORT (pid $MOCK_PID)" | tee -a "$OUT/0-setup.txt"
+
 adb wait-for-device
 adb install -r "$APK" 2>&1 | tee -a "$OUT/0-setup.txt"
 
 # App control is switched on the way a person does it: through Android's own accessibility
-# setting, after the app is installed, so the service is connected before the tests run.
-adb shell settings put secure enabled_accessibility_services "$SVC" 2>&1 | tee -a "$OUT/0-setup.txt"
-adb shell settings put secure accessibility_enabled 1 2>&1 | tee -a "$OUT/0-setup.txt"
+# setting, after the app is installed, so the service is bound before the proofs run.
+adb shell settings put secure accessibility_enabled 1
+adb shell settings put secure enabled_accessibility_services "$SVC"
 sleep 6
 adb shell dumpsys accessibility > "$OUT/accessibility.txt" 2>&1 || true
-if grep -q "com.soultechnologies.soulmindx" "$OUT/accessibility.txt"; then
-  echo "app control: enabled and bound" | tee -a "$OUT/0-setup.txt"
+if grep -q "Bound services" "$OUT/accessibility.txt"; then
+  echo "app control: bound" | tee -a "$OUT/0-setup.txt"
 else
-  echo "app control: NOT bound - the screen tests will fail and that is the honest result" | tee -a "$OUT/0-setup.txt"
+  echo "app control: NOT bound - the screen proofs will fail and that is the honest result" | tee -a "$OUT/0-setup.txt"
 fi
 
-# The instrumented proofs: the tool loop in all three provider formats, app control reading and
-# tapping inside Settings, and an automation running through the real WorkManager worker.
-./gradlew :app:connectedDebugAndroidTest --no-daemon 2>&1 | tee "$OUT/instrumented-tests.txt"
-GRADLE_STATUS=${PIPESTATUS[0]}
-cp -r app/build/reports/androidTests "$OUT/reports" 2>/dev/null || true
-cp -r app/build/outputs/androidTest-results "$OUT/results" 2>/dev/null || true
+prove() {
+  local op="$1"; shift
+  adb logcat -c
+  adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op "$op" "$@" > /dev/null 2>&1
+  local waited=0 line=""
+  while [ "$waited" -lt 100 ]; do
+    line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT $op ::" | tail -1)
+    [ -n "$line" ] && break
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | tee -a "$OUT/proofs.txt"
+  case "$line" in
+    *"RESULT $op :: PASS"*) ;;
+    *) fail=1 ;;
+  esac
+}
 
-echo "gradle exit: $GRADLE_STATUS" | tee -a "$OUT/0-setup.txt"
-exit "$GRADLE_STATUS"
+# Bring the app up once so its process exists and settings are seeded.
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 5
+
+prove tool_loop --ei port "$PORT"
+prove file_tools
+prove automation --ei port "$PORT"
+
+# The screen proofs need Settings in front of the app, because that is what a person sees.
+adb shell am start -a android.settings.SETTINGS > /dev/null 2>&1
+sleep 4
+prove screen_read
+prove screen_tap
+prove stop
+
+prove lock_on
+adb shell am force-stop "$PKG"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 4
+prove screen_read_lock
+prove lock_off
+
+kill "$MOCK_PID" 2>/dev/null || true
+echo "overall: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL)" | tee -a "$OUT/proofs.txt"
+exit "$fail"

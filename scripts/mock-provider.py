@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""A stand-in provider for the proofs: speaks Gemini, OpenAI and Anthropic SSE, asks for one
+tool call on the first turn and answers once it sees the tool result."""
+import json, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+GEMINI_CALL = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "write_file", "args": {"path": "proof.txt", "content": "hello from the loop"}}}]}}]}
+GEMINI_ANSWER = {"candidates": [{"content": {"parts": [{"text": "done"}]}}]}
+OPENAI_CALL = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "function": {"name": "write_file", "arguments": json.dumps({"path": "proof.txt", "content": "hello from the loop"})}}]}}]}
+OPENAI_ANSWER = {"choices": [{"delta": {"content": "proof-word"}}]}
+ANTHROPIC_CALL = {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "write_file"}}
+ANTHROPIC_ARGS = {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps({"path": "proof.txt", "content": "hello from the loop"})}}
+ANTHROPIC_ANSWER = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "proof-word"}}
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    def log_message(self, *a): pass
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", 0))
+        body = self.rfile.read(length).decode("utf-8", "replace")
+        second = "hello from the loop" in body and ("functionResponse" in body or '"role":"tool"' in body or "tool_result" in body)
+        if self.path.startswith("/gemini"):
+            chunks = [GEMINI_ANSWER] if second else [GEMINI_CALL]
+        elif self.path.startswith("/anthropic"):
+            chunks = [ANTHROPIC_ANSWER] if second else [ANTHROPIC_CALL, ANTHROPIC_ARGS]
+        else:
+            chunks = [OPENAI_ANSWER] if second else [OPENAI_CALL]
+        payload = "".join("data: " + json.dumps(c) + "\n\n" for c in chunks).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+if __name__ == "__main__":
+    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
