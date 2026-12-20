@@ -72,8 +72,13 @@ class AppContainer(context: Context) {
         AiProviderClient(httpClient)
     }
 
+    /** On-device inference, carried from SoulMind v1.6 and adapted to this app's engine. */
+    val localTransport: com.soultechnologies.soulmindx.integrations.local.LocalTransport by lazy {
+        com.soultechnologies.soulmindx.integrations.local.LocalTransport(appContext)
+    }
+
     val chatEngine: com.soultechnologies.soulmindx.ai.ChatEngine by lazy {
-        com.soultechnologies.soulmindx.ai.ChatEngine(aiClient)
+        com.soultechnologies.soulmindx.ai.ChatEngine(aiClient, localTransport)
     }
 
     val builtinTools: com.soultechnologies.soulmindx.tools.BuiltinToolProvider by lazy {

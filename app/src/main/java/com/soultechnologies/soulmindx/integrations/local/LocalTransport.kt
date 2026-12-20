@@ -1,0 +1,165 @@
+package com.soultechnologies.soulmindx.integrations.local
+
+import android.content.Context
+import android.net.Uri
+import com.soultechnologies.soulmindx.ai.AiRequestConfig
+import com.soultechnologies.soulmindx.ai.AiStreamEvent
+import com.soultechnologies.soulmindx.core.AppLogger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.io.File
+import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * The local model as a transport for SoulMindX's own chat engine.
+ *
+ * It emits the same [AiStreamEvent]s the cloud client emits, so the chat screen, the tool
+ * loop, the approval gate and the engine badge are the same code for both engines. The model
+ * is whatever GGUF the user picked; nothing here is tied to one file.
+ */
+class LocalTransport(private val context: Context) {
+
+    private val native by lazy { runCatching { LocalNative }.getOrNull() }
+
+    fun isAvailable(): Boolean = native != null
+
+    /** The measurement of the last finished run, for the screen to show. */
+    @Volatile
+    var lastRun: LocalRun? = null
+        private set
+
+    fun stream(config: AiRequestConfig, threads: Int = LocalEngine.suggestedThreads()): Flow<AiStreamEvent> = callbackFlow {
+        val lib = native ?: run {
+            trySend(AiStreamEvent.Failed("This build has no on-device inference library for this CPU."))
+            close()
+            return@callbackFlow
+        }
+        val path = ModelFiles.resolve(context, config.model)
+        if (path == null) {
+            trySend(AiStreamEvent.Failed("The model file could not be opened. Import it again from the GGUF screen."))
+            close()
+            return@callbackFlow
+        }
+        val handle = lib.create()
+        val started = System.currentTimeMillis()
+        val firstTokenAt = AtomicLong(0)
+        val text = StringBuilder()
+        val thinking = StringBuilder()
+        val request = LocalChatCodec.request(
+            system = config.systemPrompt,
+            messages = config.messages,
+            tools = config.tools,
+            thinking = false,
+        )
+        val worker = launch(Dispatchers.IO) {
+            try {
+                val raw = lib.generateChat(
+                    handle,
+                    path.absolutePath.toByteArray(Charsets.UTF_8),
+                    ByteArray(0),
+                    request.toByteArray(Charsets.UTF_8),
+                    emptyArray(),
+                    2048,
+                    1536,
+                    512,
+                    threads.coerceIn(1, 12),
+                    threads.coerceIn(1, 12),
+                    false,
+                    config.model.toByteArray(Charsets.UTF_8),
+                    object : LocalNative.ChatCallback {
+                        override fun onEvent(bytes: ByteArray): Boolean {
+                            if (firstTokenAt.get() == 0L) firstTokenAt.set(System.currentTimeMillis())
+                            LocalChatCodec.events(bytes.toString(Charsets.UTF_8)).forEach { event ->
+                                when (event) {
+                                    is LocalEvent.Text -> {
+                                        text.append(event.delta)
+                                        trySend(AiStreamEvent.Delta(event.delta))
+                                    }
+                                    is LocalEvent.Thinking -> {
+                                        thinking.append(event.delta)
+                                        trySend(AiStreamEvent.Thinking(event.delta))
+                                    }
+                                }
+                            }
+                            return true
+                        }
+
+                        override fun onWarning(bytes: ByteArray): Boolean {
+                            AppLogger.warn("LocalTransport", bytes.toString(Charsets.UTF_8))
+                            return true
+                        }
+                    },
+                )
+                val result = runCatching { Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject }
+                    .getOrElse { JsonObject(emptyMap()) }
+                val finish = LocalChatCodec.finish(result, config.tools)
+                val seconds = (System.currentTimeMillis() - started) / 1000.0
+                lastRun = LocalRun(
+                    promptTokens = finish.inputTokens,
+                    generatedTokens = finish.outputTokens,
+                    endedNaturally = finish.stopReason == "stop",
+                    seconds = seconds,
+                    firstTokenSeconds = firstTokenAt.get().let { if (it == 0L) seconds else (it - started) / 1000.0 },
+                )
+                if (finish.calls.isNotEmpty()) trySend(AiStreamEvent.ToolCallsRequested(finish.calls))
+                trySend(
+                    AiStreamEvent.Completed(
+                        fullText = text.toString(),
+                        fullThinking = thinking.toString(),
+                        latencyMs = System.currentTimeMillis() - started,
+                        toolCalls = finish.calls,
+                    )
+                )
+                AppLogger.info(
+                    "LocalTransport",
+                    "local turn: ${finish.outputTokens} tokens in ${"%.1f".format(seconds)}s " +
+                        "(${"%.1f".format(finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s), stop=${finish.stopReason}"
+                )
+                close()
+            } catch (err: Throwable) {
+                AppLogger.warn("LocalTransport", "Local generation failed", err)
+                trySend(AiStreamEvent.Failed(err.message ?: "Local inference failed."))
+                close()
+            } finally {
+                runCatching { lib.destroy(handle) }
+            }
+        }
+        awaitClose {
+            runCatching { lib.cancel(handle) }
+            worker.cancel()
+        }
+    }.flowOn(Dispatchers.IO)
+}
+
+/** Where a picked model file actually lives on disk, copied once out of a content URI. */
+internal object ModelFiles {
+    fun resolve(context: Context, uriString: String): File? {
+        if (uriString.isBlank()) return null
+        val direct = File(uriString)
+        if (direct.isFile) return direct
+        val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return null
+        if (uri.scheme == "file") return uri.path?.let { File(it) }?.takeIf { it.isFile }
+        val dir = File(context.filesDir, "models").apply { mkdirs() }
+        val target = File(dir, uriString.hashCode().toString() + ".gguf")
+        if (target.isFile && target.length() > 0) return target
+        return runCatching {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
+            }
+            target.takeIf { it.isFile && it.length() > 0 }
+        }.onFailure { AppLogger.warn("ModelFiles", "Could not copy the model into app storage", it) }.getOrNull()
+    }
+
+    fun fit(context: Context, bytes: Long): ModelFit = LocalEngine(context).modelFit(bytes)
+
+    /** A tiny JSON payload the native side reads for the cache key. */
+    fun cacheKey(model: String): ByteArray = buildJsonObject { put("model", model) }.toString().toByteArray()
+}

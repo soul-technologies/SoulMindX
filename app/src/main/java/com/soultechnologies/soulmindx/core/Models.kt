@@ -75,6 +75,13 @@ enum class ProviderKind(
         requiresApiKey = true,
         sampleModels = listOf("gpt-4o-mini", "gpt-4.1", "o4-mini", "deepseek-chat")
     ),
+    LOCAL(
+        displayName = "Local model (on device)",
+        defaultBaseUrl = "",
+        defaultModel = "",
+        requiresApiKey = false,
+        sampleModels = emptyList()
+    ),
     ANTHROPIC(
         displayName = "Anthropic Claude",
         defaultBaseUrl = "https://api.anthropic.com/v1",

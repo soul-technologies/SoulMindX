@@ -27,7 +27,11 @@ sealed class ChatEvent {
  * The loop is provider agnostic because [AiProviderClient] already normalises the three
  * wire formats; this class only owns the ordering and the cap on rounds.
  */
-class ChatEngine(private val aiClient: AiProviderClient) {
+class ChatEngine(
+    private val aiClient: AiProviderClient,
+    /** Present when the app carries on-device inference; used only for the local provider. */
+    private val localTransport: com.soultechnologies.soulmindx.integrations.local.LocalTransport? = null,
+) {
 
     fun run(
         initial: AiRequestConfig,
@@ -45,7 +49,12 @@ class ChatEngine(private val aiClient: AiProviderClient) {
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null
 
-            aiClient.streamChat(config).collect { event ->
+            val stream = if (config.kind == com.soultechnologies.soulmindx.core.ProviderKind.LOCAL && localTransport != null) {
+                localTransport.stream(config)
+            } else {
+                aiClient.streamChat(config)
+            }
+            stream.collect { event ->
                 when (event) {
                     is AiStreamEvent.Delta -> {
                         text.append(event.text)

@@ -132,7 +132,9 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(ProviderKind.entries, key = { it.name }) { kind ->
+        // The local engine appears here only once its model picker is wired; until then it is
+        // not offered, because a provider row that cannot run would be a screen that lies.
+        items(ProviderKind.entries.filter { it != ProviderKind.LOCAL }, key = { it.name }) { kind ->
             val isActive = settings.activeProviderKind == kind
             val isConfigured = configured.contains(kind)
             val status = testState.statusByKind[kind]
