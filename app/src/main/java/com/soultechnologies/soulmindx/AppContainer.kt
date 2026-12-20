@@ -67,7 +67,8 @@ class AppContainer(context: Context) {
         com.soultechnologies.soulmindx.tools.BuiltinToolProvider(
             workspaceManager = workspaceManager,
             mcpRepository = mcpRepository,
-            deviceShell = deviceShell
+            deviceShell = deviceShell,
+            extraProviders = listOf(com.soultechnologies.soulmindx.tools.ScreenTools())
         )
     }
 
