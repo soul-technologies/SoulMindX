@@ -23,6 +23,11 @@ class AppContainer(context: Context) {
     /** Application context, for components that need to register work or services. */
     val context: Context get() = appContext
 
+    /** In-app updates from this app's own GitHub releases. */
+    val updates: com.soultechnologies.soulmindx.update.UpdateManager by lazy {
+        com.soultechnologies.soulmindx.update.UpdateManager(appContext)
+    }
+
     val settings: SettingsRepository by lazy {
         SettingsRepository(appContext)
     }
