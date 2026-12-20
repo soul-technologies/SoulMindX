@@ -9,7 +9,7 @@ on:
     branches: [rework]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   emulator:
@@ -60,3 +60,23 @@ jobs:
           name: emulator-evidence
           path: evidence
           retention-days: 30
+
+      # A public link for the screenshots: an artifact needs a login, a release asset does not.
+      - name: Attach the screenshots to the newest release
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          shopt -s nullglob
+          files=(evidence/*.png)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no screenshots were captured"
+            exit 0
+          fi
+          TAG=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')
+          if [ -z "$TAG" ]; then
+            echo "no release to attach to"
+            exit 0
+          fi
+          echo "attaching ${#files[@]} screenshots to $TAG"
+          gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
