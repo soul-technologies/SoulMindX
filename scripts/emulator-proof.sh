@@ -181,11 +181,13 @@ MAIN="$PKG/com.soultechnologies.soulmindx.MainActivity"
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 5
 shot home
-adb shell am start -n "$MAIN" --ei settings_tab 5 > /dev/null 2>&1
-sleep 4
+# The app is singleTask, so an extra only counts when the activity is created: force-stop it
+# first, otherwise every screenshot would be the screen that was already open.
+adb shell am start -S -n "$MAIN" --ei settings_tab 5 > /dev/null 2>&1
+sleep 6
 shot about
-adb shell am start -n "$MAIN" --ei settings_tab 6 > /dev/null 2>&1
-sleep 4
+adb shell am start -S -n "$MAIN" --ei settings_tab 6 > /dev/null 2>&1
+sleep 6
 shot reminders
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
