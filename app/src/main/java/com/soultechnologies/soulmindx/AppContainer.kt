@@ -72,6 +72,11 @@ class AppContainer(context: Context) {
         AiProviderClient(httpClient)
     }
 
+    /** The on-device models: import, download, limits, loading. Carried from SoulMind v1.6. */
+    val localModelManager: com.soultechnologies.soulmindx.integrations.local.LocalModelManager by lazy {
+        com.soultechnologies.soulmindx.integrations.local.LocalModelManager(appContext)
+    }
+
     /** On-device inference, carried from SoulMind v1.6 and adapted to this app's engine. */
     val localTransport: com.soultechnologies.soulmindx.integrations.local.LocalTransport by lazy {
         com.soultechnologies.soulmindx.integrations.local.LocalTransport(appContext)

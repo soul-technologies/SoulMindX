@@ -18,7 +18,7 @@ class LocalModelDownloadWorker(context: Context, params: WorkerParameters) : Cor
     override suspend fun doWork(): Result {
         val modelId = inputData.getString("modelId") ?: return Result.failure()
         val container = (applicationContext as com.soultechnologies.soulmindx.SoulMindXApp).container
-        val manager = container.localModels
+        val manager = container.localModelManager
         val model = manager.find(modelId) ?: return Result.failure()
         return try {
             setForeground(foreground(model.title))
