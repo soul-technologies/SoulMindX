@@ -42,8 +42,14 @@ if [ "${INSTALL_CHECK:-1}" = "1" ]; then
   for BASE in v1.0.0 v1.1.0 v1.2.0; do
     adb uninstall "$PKG" > /dev/null 2>&1 || true
     [ -s "/tmp/base-$BASE.apk" ] || { echo "install $BASE: could not download" >> "$OUT/0-setup.txt"; continue; }
-    echo "install $BASE: $(adb install -r "/tmp/base-$BASE.apk" 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
-    echo "install v1.3.0 over $BASE: $(adb install -r /tmp/newest.apk 2>&1 | tr '\n' ' ')" >> "$OUT/0-setup.txt"
+    base_line="install $BASE: $(adb install -r "/tmp/base-$BASE.apk" 2>&1 | tr '\n' ' ')"
+    echo "$base_line" >> "$OUT/0-setup.txt"
+    echo "::notice title=install-check::$base_line" 2>/dev/null || true
+    echo "$base_line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+    over_line="install v1.3.0 over $BASE: $(adb install -r /tmp/newest.apk 2>&1 | tr '\n' ' ')"
+    echo "$over_line" >> "$OUT/0-setup.txt"
+    echo "::notice title=install-check::$over_line" 2>/dev/null || true
+    echo "$over_line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
     if adb shell pm list packages | grep -q "$PKG"; then
       echo "after $BASE + 1.3.0 the package reports $(adb shell dumpsys package "$PKG" | grep -m1 versionName | tr -d '\r')" >> "$OUT/0-setup.txt"
     fi
