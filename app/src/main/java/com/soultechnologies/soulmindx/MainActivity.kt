@@ -265,7 +265,11 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                                 current = AppDestination.SETTINGS
                             },
                             onHandoffToCode = {},
-                            onNotify = notify
+                            onNotify = notify,
+                            onSpeak = { text ->
+                                container.speech.speak(text)
+                                notify("Speaking the reply")
+                            }
                         )
                         AppDestination.CHAT -> ConversationScreen(
                             viewModel = chatVm,
@@ -278,7 +282,11 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                                 codeVm.prefillPrompt("Continue this plan in code:\n\n$excerpt")
                                 current = AppDestination.CODE
                             },
-                            onNotify = notify
+                            onNotify = notify,
+                            onSpeak = { text ->
+                                container.speech.speak(text)
+                                notify("Speaking the reply")
+                            }
                         )
                         AppDestination.FILES -> WorkspaceScreen(
                             viewModel = workspaceVm,
