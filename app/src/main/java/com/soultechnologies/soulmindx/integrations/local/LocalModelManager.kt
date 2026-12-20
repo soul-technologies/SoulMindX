@@ -185,7 +185,7 @@ class LocalModelManager(private val context: Context) {
         require(find(id) != null)
         synchronized(gate) { blocked.remove(id) }
         WorkManager.getInstance(context).enqueueUniqueWork(workName(id), ExistingWorkPolicy.KEEP,
-            OneTimeWorkRequestBuilder<LocalModelDownloadWorker>().setInputData(workDataOf("modelId" to id))
+            OneTimeWorkRequestBuilder<com.soultechnologies.soulmindx.integrations.local.LocalModelDownloadWorker>().setInputData(workDataOf("modelId" to id))
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .addTag("local-model-download").addTag("model:$id").build())
     }

@@ -30,19 +30,6 @@ data class LocalFinish(
     val stopReason: String,
 )
 
-/** How a model's thinking is handled, carried from SoulMind v1.6. */
-enum class LocalThinkingMode {
-    AUTO, THINKING, DIRECT;
-
-    fun enabled(requested: Boolean): Boolean = when (this) {
-        AUTO -> requested
-        THINKING -> true
-        DIRECT -> false
-    }
-}
-
-enum class LocalSpeculativeMode { OFF, NGRAM_SIMPLE, NGRAM_MOD }
-
 /**
  * Speaks llama.cpp's chat format, adapted from SoulMind v1.6 to SoulMindX's own types.
  *

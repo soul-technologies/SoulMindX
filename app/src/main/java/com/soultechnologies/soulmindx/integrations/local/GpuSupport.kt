@@ -25,8 +25,22 @@ interface GpuDelivery {
     /** Reads the install state again, for screens that come back to the foreground. */
     fun refresh() = Unit
 }
+/**
+ * GPU delivery is not carried over: SoulMindX ships the CPU path only, which is what ran on
+ * the user's own phone. The class stays so the manager's shape is unchanged, and it says the
+ * truth instead of pretending a GPU package exists.
+ */
+private class NoGpuDelivery : GpuDelivery {
+    private val _state = kotlinx.coroutines.flow.MutableStateFlow(GpuInstallState(phase = GpuInstallPhase.UNSUPPORTED))
+    override val state: kotlinx.coroutines.flow.StateFlow<GpuInstallState> = _state
+    override fun install() = Unit
+    override fun cancel() = Unit
+    override fun confirm(activity: Activity) = Unit
+    override fun refresh() = Unit
+}
+
 class GpuSupport(context: Context) {
-    private val delivery = GpuDeliveryFactory.create(context.applicationContext)
+    private val delivery = NoGpuDelivery()
     val state get() = delivery.state
     @Volatile private var loaded: String? = null
     @Volatile private var loadedDevice: String? = null
