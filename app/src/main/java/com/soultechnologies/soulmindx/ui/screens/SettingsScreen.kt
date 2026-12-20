@@ -59,6 +59,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import com.soultechnologies.soulmindx.SoulMindXApp
+import com.soultechnologies.soulmindx.voice.SpeechVoice
 import com.soultechnologies.soulmindx.core.AppBranding
 import com.soultechnologies.soulmindx.core.ChatDensity
 import com.soultechnologies.soulmindx.core.MemoryFolder
@@ -453,6 +456,8 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item { VoiceCard() }
+
         item {
             Text("Theme Mode", style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
@@ -632,5 +637,63 @@ private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+/**
+ * The voice picker: the two voices he chose, each with "اسمع عينة" so he hears the actual
+ * voice before choosing rather than picking a name and hoping.
+ */
+@Composable
+private fun VoiceCard() {
+    val context = LocalContext.current
+    val speech = (context.applicationContext as? SoulMindXApp)?.container?.speech
+    var selected by remember { mutableStateOf(speech?.voice ?: SpeechVoice.GEMINI) }
+
+    Column(Modifier.fillMaxWidth()) {
+        Text("Voice", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "The Gemini voice needs the network and his Gemini key; the phone's voice works offline.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        SpeechVoice.entries.forEach { voice ->
+            Card(
+                shape = MaterialTheme.shapes.medium,
+                colors = CardDefaults.cardColors(
+                    containerColor = if (selected == voice) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainer
+                ),
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(voice.label, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            voice.arabic,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { speech?.sample(voice) }) { Text("اسمع عينة") }
+                    TextButton(onClick = {
+                        speech?.voice = voice
+                        selected = voice
+                    }) { Text(if (selected == voice) "مختار" else "اختار") }
+                }
+            }
+        }
+        speech?.lastNote?.takeIf { it.isNotBlank() }?.let { note ->
+            Text(
+                note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        }
     }
 }
