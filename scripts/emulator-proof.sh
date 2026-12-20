@@ -143,6 +143,17 @@ adb logcat -d -s AutomationWorker:I > "$OUT/automation.txt" 2>&1 || true
 poll_status automation_status || fail=1
 adb logcat -d -s AutomationWorker:I >> "$OUT/automation.txt" 2>&1 || true
 
+# Reminders: the record, the alarm, the notification and the dismiss path, all through the
+# same code the app runs. These run before the screen proofs so nothing is left on screen.
+prove reminder_state
+prove reminder_create
+prove reminder_fire
+prove reminder_dismiss
+adb shell dumpsys notification --noredact > "$OUT/notifications.txt" 2>&1 || true
+if grep -q "reminder_calls" "$OUT/notifications.txt"; then
+  echo "reminder call channel present in the system notification dump" | tee -a "$OUT/0-setup.txt"
+fi
+
 # The screen proofs need a real screen in front of the app. Dismiss anything left over from
 # the earlier ops (an ANR dialog would otherwise be what gets tapped), then open Settings.
 adb shell input keyevent KEYCODE_BACK
