@@ -34,9 +34,17 @@ class AppLockProofTest {
         val container = AppContainer(context)
         container.settings.updateAppLock(true)
 
-        val service = AppControlService.instance ?: fail("App control must be enabled by the runner")
+        val connected = AppControlService.instance
+        if (connected == null) {
+            fail("App control must be enabled by the runner")
+            return@runBlocking
+        }
+        val service = connected
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: fail("no launch intent")
+        if (launch == null) {
+            fail("no launch intent")
+            return@runBlocking
+        }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         context.startActivity(launch)
         Thread.sleep(4000)
