@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.soultechnologies.soulmindx.core.AppBranding
 import com.soultechnologies.soulmindx.core.AppLogger
@@ -54,6 +55,7 @@ class SettingsRepository(private val context: Context) {
         val MEMORY_CODE = booleanPreferencesKey("memory_code")
         val STREAMING = booleanPreferencesKey("streaming")
         val APP_LOCK = booleanPreferencesKey("app_lock")
+        val AUTO_APPROVE_TOOLS = stringSetPreferencesKey("auto_approve_tools")
     }
 
     private val stored: Flow<AppSettings> = context.soulMindXDataStore.data
@@ -105,6 +107,15 @@ class SettingsRepository(private val context: Context) {
      * default value first. This reads the stored settings instead.
      */
     suspend fun current(): AppSettings = stored.first()
+
+    /** Tools he told the app not to ask about again. Empty until he says so, and revocable. */
+    suspend fun autoApproveTools(): Set<String> =
+        runCatching { stored.first()[Keys.AUTO_APPROVE_TOOLS] ?: emptySet() }.getOrDefault(emptySet())
+
+    suspend fun setAutoApprove(tool: String, enabled: Boolean) = edit { prefs ->
+        val current = prefs[Keys.AUTO_APPROVE_TOOLS].orEmpty()
+        prefs[Keys.AUTO_APPROVE_TOOLS] = if (enabled) current + tool else current - tool
+    }
 
     suspend fun updateThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.name }
     suspend fun updatePalette(palette: ThemePalette) = edit { it[Keys.PALETTE] = palette.name }

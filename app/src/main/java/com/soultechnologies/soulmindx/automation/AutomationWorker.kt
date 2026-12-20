@@ -65,7 +65,9 @@ class AutomationWorker(
 
         val kind = runCatching { ConversationKind.valueOf(automation.targetKind) }.getOrDefault(ConversationKind.CHAT)
         val projectFolder = repo.getProject(settings.activeProjectId)?.folderName ?: "starter-app"
-        val registry = container.builtinTools.build(projectFolder, settings.permissionMode)
+        // No screen is in front of him: a tool that needs approval reports the request
+        // instead of acting while he is away.
+        val registry = container.builtinTools.build(projectFolder, settings.permissionMode, interactive = false)
         val session = repo.createSession(
             title = automation.title,
             kind = kind,
@@ -76,6 +78,8 @@ class AutomationWorker(
         val text = StringBuilder()
         val tools = mutableListOf<com.soultechnologies.soulmindx.core.ToolActivity>()
         var failure: String? = null
+        // Set when a tool needed his approval: the run did not act, and says so.
+        var waiting: String? = null
         container.chatEngine.run(
             AiRequestConfig(
                 kind = provider,
@@ -94,6 +98,9 @@ class AutomationWorker(
                     target = event.call.argumentsJson.take(120),
                     summary = "Running"
                 )
+                is ChatEvent.ToolFinished -> if (event.result.content.startsWith("Waiting for the user's approval")) {
+                    waiting = event.result.name
+                }
                 is ChatEvent.Failed -> failure = event.message
                 else -> Unit
             }
@@ -110,14 +117,19 @@ class AutomationWorker(
                 isError = failure != null
             )
         }
+        val status = when {
+            waiting != null -> "Waiting for your approval: $waiting"
+            failure != null -> "Failed: ${failure!!.take(120)}"
+            else -> "Ran: ${answer.take(80)}"
+        }
         repo.upsertAutomation(
             automation.copy(
                 lastRunAt = System.currentTimeMillis(),
-                lastStatus = failure?.let { "Failed: ${it.take(120)}" } ?: "Ran: ${answer.take(80)}",
+                lastStatus = status,
                 nextRunAt = nextRun(automation.frequency)
             )
         )
-        notify(automation.title, failure ?: answer.ifBlank { "Automation finished." })
+        notify(automation.title, failure ?: waiting?.let { "محتاج موافقتك على أداة: $it" } ?: answer.ifBlank { "Automation finished." })
         return Result.success()
     }
 

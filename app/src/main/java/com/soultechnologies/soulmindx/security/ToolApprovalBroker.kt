@@ -1,0 +1,155 @@
+package com.soultechnologies.soulmindx.security
+
+import com.soultechnologies.soulmindx.ai.ApprovalDecision
+import com.soultechnologies.soulmindx.ai.ToolCall
+import com.soultechnologies.soulmindx.ai.ToolSpec
+import com.soultechnologies.soulmindx.core.PermissionMode
+import com.soultechnologies.soulmindx.data.SettingsRepository
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.UUID
+
+/** One action waiting for the user's tap, written so he can read it without a manual. */
+data class ApprovalRequest(
+    val id: String,
+    val tool: String,
+    val arabicTitle: String,
+    val target: String,
+    val argument: String,
+)
+
+/**
+ * The one place a tool action can be stopped.
+ *
+ * Every tool call passes through here before it runs: with the default mode the app
+ * asks, and nothing happens until the user taps Approve. A tool he has explicitly
+ * exempted runs without asking, and that exemption is his to revoke. An automation that
+ * would act while he is away does not act: it reports the request and waits.
+ */
+class ToolApprovalBroker(private val settings: SettingsRepository) {
+
+    private val _pending = MutableStateFlow<ApprovalRequest?>(null)
+    val pending: StateFlow<ApprovalRequest?> = _pending.asStateFlow()
+
+    @Volatile
+    private var waiter: CompletableDeferred<Boolean>? = null
+
+    /**
+     * The gate handed to a tool registry.
+     *
+     * @param interactive true when a screen is in front of the user, so the card can be
+     * shown and answered. A background automation passes false and gets PENDING instead.
+     */
+    fun gate(mode: PermissionMode, interactive: Boolean): suspend (ToolSpec?, ToolCall) -> ApprovalDecision =
+        { spec, call -> decide(mode, interactive, spec, call) }
+
+    private suspend fun decide(
+        mode: PermissionMode,
+        interactive: Boolean,
+        spec: ToolSpec?,
+        call: ToolCall,
+    ): ApprovalDecision {
+        if (mode == PermissionMode.FULL_AUTO) return ApprovalDecision.APPROVED
+        if (call.name in settings.autoApproveTools()) return ApprovalDecision.APPROVED
+        val request = describe(spec, call)
+        if (!interactive) {
+            // Nobody is here to answer: report it and let the app ask when he opens it.
+            _pending.value = request
+            return ApprovalDecision.PENDING
+        }
+        val answer = CompletableDeferred<Boolean>()
+        waiter = answer
+        _pending.value = request
+        val approved = answer.await()
+        waiter = null
+        _pending.value = null
+        return if (approved) ApprovalDecision.APPROVED else ApprovalDecision.REFUSED
+    }
+
+    fun approve() {
+        waiter?.complete(true)
+    }
+
+    fun refuse() {
+        waiter?.complete(false)
+    }
+
+    /** "Do not ask again" for this tool only, from his own tap. Revocable in settings. */
+    suspend fun approveAlways(tool: String) {
+        settings.setAutoApprove(tool, true)
+        approve()
+    }
+
+    private fun describe(spec: ToolSpec?, call: ToolCall): ApprovalRequest {
+        val title = ARABIC_NAMES[call.name] ?: spec?.description?.take(60) ?: call.name
+        val fields = parseArguments(call.argumentsJson)
+        val target = fields["path"]
+            ?: fields["command"]
+            ?: fields["text"]
+            ?: fields["target"]
+            ?: fields["name"]
+            ?: ""
+        val argument = fields.entries
+            .filter { it.key != "path" }
+            .joinToString("، ") { "${it.key}: ${it.value.take(120)}" }
+            .ifBlank { call.argumentsJson.take(200) }
+        return ApprovalRequest(
+            id = UUID.randomUUID().toString(),
+            tool = call.name,
+            arabicTitle = title,
+            target = target.take(200),
+            argument = argument,
+        )
+    }
+
+    /** A flat read of the JSON arguments: enough to describe the action in plain words. */
+    private fun parseArguments(json: String): Map<String, String> {
+        val trimmed = json.trim()
+        if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return emptyMap()
+        val body = trimmed.substring(1, trimmed.length - 1)
+        val out = LinkedHashMap<String, String>()
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var current = StringBuilder()
+        val parts = mutableListOf<String>()
+        body.forEach { ch ->
+            when {
+                escaped -> { current.append(ch); escaped = false }
+                ch == '\\' && inString -> { current.append(ch); escaped = true }
+                ch == '"' -> { inString = !inString; current.append(ch) }
+                ch == '{' || ch == '[' -> { depth++; current.append(ch) }
+                ch == '}' || ch == ']' -> { depth--; current.append(ch) }
+                ch == ',' && depth == 0 && !inString -> { parts.add(current.toString()); current = StringBuilder() }
+                else -> current.append(ch)
+            }
+        }
+        if (current.isNotEmpty()) parts.add(current.toString())
+        parts.forEach { part ->
+            val colon = part.indexOf(':')
+            if (colon <= 0) return@forEach
+            val key = part.substring(0, colon).trim().trim('"')
+            val value = part.substring(colon + 1).trim().trim('"')
+            if (key.isNotEmpty()) out[key] = value
+        }
+        return out
+    }
+
+    private companion object {
+        /** How each tool is named to him, in his own language. */
+        val ARABIC_NAMES = mapOf(
+            "list_files" to "عرض الملفات",
+            "read_file" to "قراءة ملف",
+            "write_file" to "كتابة ملف",
+            "create_folder" to "إنشاء فولدر",
+            "delete_entry" to "حذف ملف أو فولدر",
+            "run_shell" to "تشغيل أمر في التيرمنال",
+            "screen_read" to "قراءة الشاشة",
+            "screen_tap" to "دوس على الشاشة",
+            "screen_type" to "كتابة على الشاشة",
+            "screen_scroll" to "تحريك الشاشة",
+        )
+    }
+}

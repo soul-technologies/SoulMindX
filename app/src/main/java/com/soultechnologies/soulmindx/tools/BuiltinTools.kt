@@ -26,15 +26,23 @@ class BuiltinToolProvider(
     private val workspaceManager: WorkspaceManager,
     private val mcpRepository: McpRepository,
     private val deviceShell: DeviceShellManager,
-    private val extraProviders: List<ToolPlugin> = emptyList()
+    private val extraProviders: List<ToolPlugin> = emptyList(),
+    private val toolApproval: com.soultechnologies.soulmindx.security.ToolApprovalBroker? = null
 ) {
 
+    /**
+     * @param interactive true when a screen is in front of the user, so an approval card can
+     * be shown and answered. A background automation passes false: it reports the request
+     * instead of acting on its own.
+     */
     fun build(
         projectFolder: String,
         permissionMode: PermissionMode,
-        screen: ToolPlugin? = null
+        screen: ToolPlugin? = null,
+        interactive: Boolean = true
     ): ToolRegistry {
         val registry = ToolRegistry()
+        toolApproval?.let { registry.gate = it.gate(permissionMode, interactive) }
         registerFileTools(registry, projectFolder, permissionMode)
         registerShellTool(registry, projectFolder, permissionMode)
         registerMcpTools(registry)

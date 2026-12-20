@@ -31,6 +31,11 @@ class AppContainer(context: Context) {
         KeyVault(appContext)
     }
 
+    /** The one gate every tool action passes through before it runs. */
+    val toolApproval: com.soultechnologies.soulmindx.security.ToolApprovalBroker by lazy {
+        com.soultechnologies.soulmindx.security.ToolApprovalBroker(settings)
+    }
+
     val workspaceManager: WorkspaceManager by lazy {
         WorkspaceManager(appContext)
     }
@@ -71,7 +76,8 @@ class AppContainer(context: Context) {
             workspaceManager = workspaceManager,
             mcpRepository = mcpRepository,
             deviceShell = deviceShell,
-            extraProviders = listOf(com.soultechnologies.soulmindx.tools.ScreenTools())
+            extraProviders = listOf(com.soultechnologies.soulmindx.tools.ScreenTools()),
+            toolApproval = toolApproval
         )
     }
 

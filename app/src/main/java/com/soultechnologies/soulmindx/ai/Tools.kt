@@ -29,6 +29,9 @@ data class ToolResult(
     val isError: Boolean = false
 )
 
+/** What the approval gate decided about one tool call. */
+enum class ApprovalDecision { APPROVED, REFUSED, PENDING }
+
 /** Executes a single tool call. Implementations must never throw; they return an error result. */
 interface ToolExecutor {
     suspend fun execute(call: ToolCall): ToolResult
@@ -55,9 +58,25 @@ class ToolRegistry {
 
     fun has(name: String): Boolean = handlers.containsKey(name)
 
+    /**
+     * Asked before any tool runs. Null means run without asking. The app installs the
+     * approval broker here, so every path (chat, code mode, automations, proofs) passes
+     * through the same gate.
+     */
+    var gate: (suspend (ToolSpec?, ToolCall) -> ApprovalDecision)? = null
+
     suspend fun execute(call: ToolCall): ToolResult {
+        // The only refusal that is not the user's: a name that is not in the registry at all,
+        // which is how an invented tool name is caught instead of executed.
         val handler = handlers[call.name]
-            ?: return ToolResult(call.id, call.name, "Unknown tool: ${call.name}", isError = true)
+            ?: return ToolResult(call.id, call.name, "Unknown tool: ${call.name}. Nothing was run.", isError = true)
+        when (gate?.invoke(specs[call.name], call) ?: ApprovalDecision.APPROVED) {
+            ApprovalDecision.APPROVED -> Unit
+            ApprovalDecision.REFUSED ->
+                return ToolResult(call.id, call.name, "The user refused this action. Nothing was run.", isError = true)
+            ApprovalDecision.PENDING ->
+                return ToolResult(call.id, call.name, "Waiting for the user's approval. Nothing was run yet.", isError = true)
+        }
         return runCatching { handler(call) }.getOrElse { err ->
             ToolResult(call.id, call.name, "Tool failed: ${err.message ?: err::class.simpleName}", isError = true)
         }

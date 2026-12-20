@@ -24,6 +24,13 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -114,6 +121,42 @@ private fun SoulMindXRoot(container: AppContainer) {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    // Every tool action waits here until he taps. Nothing runs from a model while this is open.
+    val approval by container.toolApproval.pending.collectAsStateWithLifecycle()
+    val approvalScope = rememberCoroutineScope()
+    approval?.let { request ->
+        AlertDialog(
+            onDismissRequest = { container.toolApproval.refuse() },
+            title = { Text("سول مايند عايز يعمل حاجة") },
+            text = {
+                Column {
+                    Text(request.arabicTitle, style = MaterialTheme.typography.titleSmall)
+                    if (request.target.isNotBlank()) {
+                        Text("الهدف: ${request.target}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (request.argument.isNotBlank()) {
+                        Text("التفاصيل: ${request.argument}", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "مفيش حاجة هتتنفذ غير لما توافق.",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { container.toolApproval.approve() }) { Text("موافق") }
+            },
+            dismissButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { container.toolApproval.refuse() }) { Text("ارفض") }
+                    TextButton(onClick = {
+                        approvalScope.launch { container.toolApproval.approveAlways(request.tool) }
+                    }) { Text("متسألنيش تاني على الأداة دي") }
+                }
+            }
+        )
     }
     if (!unlocked) {
         AppLockScreen(onUnlocked = { unlocked = true })

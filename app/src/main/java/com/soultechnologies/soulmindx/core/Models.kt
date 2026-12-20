@@ -10,9 +10,9 @@ enum class MessageRole { SYSTEM, USER, ASSISTANT, TOOL }
 
 @Serializable
 enum class PermissionMode(val label: String, val summary: String) {
-    READ_ONLY("Read only", "Analyze and suggest without modifying workspace files."),
-    CONFIRM_RISKY("Confirm risky", "Ask before editing or deleting files."),
-    FULL_AUTO("Full auto", "Apply edits inside the active workspace automatically.")
+    READ_ONLY("Read only", "Look and suggest. Nothing that writes or runs ever executes."),
+    CONFIRM_RISKY("Ask me", "Every tool action stops and waits for your tap before it runs."),
+    FULL_AUTO("Full auto", "Run tool actions without asking. Only for a session you are watching.")
 }
 
 @Serializable
