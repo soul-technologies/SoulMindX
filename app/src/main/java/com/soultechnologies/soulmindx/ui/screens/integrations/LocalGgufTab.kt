@@ -87,7 +87,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. This screen inspects a model file; it does not run it. To run a model, start llama-server or Ollama on a computer, point Local/Ollama at that address in Settings, and use the ready-made command below.",
+                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. This screen inspects a model file; it does not run it. On-device inference is not in this build yet. To chat with a model now, run llama-server or Ollama on a computer and point OpenAI / Compatible at that address in Settings; the ready-made command below is what to run there.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

@@ -507,6 +507,7 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
 @Composable
 private fun SecurityAuditTab(viewModel: SettingsViewModel) {
     val logs by viewModel.diagnostics.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     val checks = listOf(
         "Cleartext HTTP blocked globally (loopback only via network_security_config)",
         "WebView preview hardened (no file/content/universal access, no mixed content)",
@@ -528,6 +529,18 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.fillMaxSize()
     ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SwitchRow("App lock", settings.appLockEnabled, viewModel::updateAppLock)
+                    Text(
+                        "When it is on, opening SoulMindX asks for the phone's own fingerprint or PIN, and leaving the app re-arms it. If the phone has no screen lock set, the app says so instead of pretending to be locked.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
