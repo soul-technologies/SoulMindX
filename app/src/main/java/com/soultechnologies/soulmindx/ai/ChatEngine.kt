@@ -49,7 +49,7 @@ class ChatEngine(
             var calls: List<ToolCall> = emptyList()
             var failure: String? = null
 
-            val stream = if (config.kind == com.soultechnologies.soulmindx.core.ProviderKind.LOCAL && localTransport != null) {
+            val stream = if (config.kind == com.soultechnologies.soulmindx.core.ProviderKind.ON_DEVICE && localTransport != null) {
                 localTransport.stream(config)
             } else {
                 aiClient.streamChat(config)

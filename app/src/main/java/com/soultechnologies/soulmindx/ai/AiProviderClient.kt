@@ -93,6 +93,9 @@ class AiProviderClient(
                 ProviderKind.ANTHROPIC -> buildAnthropicRequest(resolvedBase, resolvedModel, config)
                 ProviderKind.OPENAI_COMPAT,
                 ProviderKind.LOCAL_OLLAMA -> buildOpenAiCompatRequest(resolvedBase, resolvedModel, config)
+                // The on-device model never goes through this HTTP client; ChatEngine routes it
+                // to the local transport. Reaching here means a wiring mistake, and it says so.
+                ProviderKind.ON_DEVICE -> error("The on-device model is not reached over HTTP.")
             }
         }.getOrElse { err ->
             AppLogger.error("AiProviderClient", "Request build failed for ${config.kind}", err)
@@ -178,6 +181,8 @@ class AiProviderClient(
                         if (apiKey.isNotBlank()) builder.header("Authorization", "Bearer $apiKey")
                         builder.build()
                     }
+                    // There is no server to test: the on-device model is checked by loading it.
+                    ProviderKind.ON_DEVICE -> error("The on-device model has no server to connect to. Load it from the GGUF screen.")
                 }
                 sharedHttpClient.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
@@ -451,6 +456,7 @@ class AiProviderClient(
             ProviderKind.ANTHROPIC -> parseAnthropicChunk(root)
             ProviderKind.OPENAI_COMPAT,
             ProviderKind.LOCAL_OLLAMA -> parseOpenAiChunk(root)
+            ProviderKind.ON_DEVICE -> ParsedChunk()
         }
     }
 

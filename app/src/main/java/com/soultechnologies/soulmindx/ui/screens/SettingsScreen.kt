@@ -134,7 +134,7 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
     ) {
         // The local engine appears here only once its model picker is wired; until then it is
         // not offered, because a provider row that cannot run would be a screen that lies.
-        items(ProviderKind.entries.filter { it != ProviderKind.LOCAL }, key = { it.name }) { kind ->
+        items(ProviderKind.entries.filter { it != ProviderKind.ON_DEVICE }, key = { it.name }) { kind ->
             val isActive = settings.activeProviderKind == kind
             val isConfigured = configured.contains(kind)
             val status = testState.statusByKind[kind]
