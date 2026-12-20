@@ -1,0 +1,239 @@
+package com.soultechnologies.soulmindx
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.FolderOpen
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.soultechnologies.soulmindx.core.ConversationKind
+import com.soultechnologies.soulmindx.ui.screens.ConversationScreen
+import com.soultechnologies.soulmindx.ui.screens.SettingsScreen
+import com.soultechnologies.soulmindx.ui.screens.WorkspaceScreen
+import com.soultechnologies.soulmindx.ui.screens.integrations.ToolsHubScreen
+import com.soultechnologies.soulmindx.ui.theme.SoulMindXTheme
+import com.soultechnologies.soulmindx.ui.viewmodel.ConversationViewModel
+import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
+import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
+import com.soultechnologies.soulmindx.ui.viewmodel.WorkspaceViewModel
+import kotlinx.coroutines.launch
+
+private enum class AppDestination(
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val tag: String
+) {
+    CODE("Code", Icons.Filled.Terminal, Icons.Outlined.Terminal, "nav_code"),
+    CHAT("Chat", Icons.Filled.AutoAwesome, Icons.Outlined.AutoAwesome, "nav_chat"),
+    FILES("Files", Icons.Filled.FolderOpen, Icons.Outlined.FolderOpen, "nav_files"),
+    TOOLS("Tools", Icons.Filled.Build, Icons.Outlined.Build, "nav_tools"),
+    SETTINGS("Settings", Icons.Filled.Settings, Icons.Outlined.Settings, "nav_settings")
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        val container = (application as SoulMindXApp).container
+        setContent {
+            val settings by container.settings.settings.collectAsStateWithLifecycle()
+            SoulMindXTheme(themeMode = settings.themeMode, palette = settings.palette) {
+                SoulMindXRoot(container = container)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoulMindXRoot(container: AppContainer) {
+    val codeVm: ConversationViewModel = viewModel(
+        key = "code_vm",
+        factory = simpleFactory { ConversationViewModel(container, ConversationKind.CODE) }
+    )
+    val chatVm: ConversationViewModel = viewModel(
+        key = "chat_vm",
+        factory = simpleFactory { ConversationViewModel(container, ConversationKind.CHAT) }
+    )
+    val workspaceVm: WorkspaceViewModel = viewModel(
+        factory = simpleFactory { WorkspaceViewModel(container) }
+    )
+    val settingsVm: SettingsViewModel = viewModel(
+        factory = simpleFactory { SettingsViewModel(container) }
+    )
+    val integrationsVm: IntegrationsViewModel = viewModel(
+        factory = simpleFactory { IntegrationsViewModel(container) }
+    )
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val uiScope = rememberCoroutineScope()
+    var current by remember { mutableStateOf(AppDestination.CODE) }
+    var settingsTab by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        launch { codeVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
+        launch { chatVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
+        launch { workspaceVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
+        launch { settingsVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
+        launch { integrationsVm.snackbar.collect { snackbarHostState.showSnackbar(it) } }
+    }
+
+    val notify: (String) -> Unit = { msg ->
+        uiScope.launch { snackbarHostState.showSnackbar(msg) }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)) {
+                        AppDestination.entries.forEach { dest ->
+                            val selected = current == dest
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { current = dest },
+                                icon = {
+                                    Icon(
+                                        if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label, maxLines = 1) },
+                                modifier = Modifier.testTag(dest.tag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail {
+                        AppDestination.entries.forEach { dest ->
+                            val selected = current == dest
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { current = dest },
+                                icon = {
+                                    Icon(
+                                        if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = dest.label
+                                    )
+                                },
+                                label = { Text(dest.label, maxLines = 1) },
+                                modifier = Modifier.testTag(dest.tag)
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    when (current) {
+                        AppDestination.CODE -> ConversationScreen(
+                            viewModel = codeVm,
+                            onOpenSettingsProviders = {
+                                settingsTab = 0
+                                current = AppDestination.SETTINGS
+                            },
+                            onHandoffToCode = {},
+                            onNotify = notify
+                        )
+                        AppDestination.CHAT -> ConversationScreen(
+                            viewModel = chatVm,
+                            onOpenSettingsProviders = {
+                                settingsTab = 0
+                                current = AppDestination.SETTINGS
+                            },
+                            onHandoffToCode = { excerpt ->
+                                codeVm.startNewSession()
+                                codeVm.prefillPrompt("Continue this plan in code:\n\n$excerpt")
+                                current = AppDestination.CODE
+                            },
+                            onNotify = notify
+                        )
+                        AppDestination.FILES -> WorkspaceScreen(
+                            viewModel = workspaceVm,
+                            onAskCodeAgent = { prompt ->
+                                codeVm.prefillPrompt(prompt)
+                                current = AppDestination.CODE
+                            }
+                        )
+                        AppDestination.TOOLS -> ToolsHubScreen(
+                            integrationsVm = integrationsVm,
+                            settingsVm = settingsVm,
+                            onRunPrompt = { kind, prompt ->
+                                if (kind == ConversationKind.CODE) {
+                                    codeVm.prefillPrompt(prompt)
+                                    current = AppDestination.CODE
+                                } else {
+                                    chatVm.prefillPrompt(prompt)
+                                    current = AppDestination.CHAT
+                                }
+                            }
+                        )
+                        AppDestination.SETTINGS -> SettingsScreen(
+                            viewModel = settingsVm,
+                            initialTab = settingsTab
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun <T : ViewModel> simpleFactory(creator: () -> T): ViewModelProvider.Factory =
+    object : ViewModelProvider.Factory {
+        override fun <VM : ViewModel> create(modelClass: Class<VM>): VM = creator() as VM
+    }

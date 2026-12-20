@@ -1,0 +1,124 @@
+package com.soultechnologies.soulmindx.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.soultechnologies.soulmindx.core.AppBranding
+import com.soultechnologies.soulmindx.core.AppLogger
+import com.soultechnologies.soulmindx.core.AppSettings
+import com.soultechnologies.soulmindx.core.ChatDensity
+import com.soultechnologies.soulmindx.core.PermissionMode
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.ThemeMode
+import com.soultechnologies.soulmindx.core.ThemePalette
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import java.io.IOException
+
+private val Context.soulMindXDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = AppBranding.SETTINGS_DATASTORE
+)
+
+/**
+ * Replaces scattered SharedPreferences and eliminates main-thread runBlocking reads.
+ * Exposes a reactive, eagerly cached StateFlow<AppSettings>.
+ */
+class SettingsRepository(private val context: Context) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val PALETTE = stringPreferencesKey("palette")
+        val CHAT_DENSITY = stringPreferencesKey("chat_density")
+        val COLLAPSE_THINKING = booleanPreferencesKey("collapse_thinking")
+        val PERMISSION_MODE = stringPreferencesKey("permission_mode")
+        val ACTIVE_PROVIDER = stringPreferencesKey("active_provider")
+        val ACTIVE_MODEL = stringPreferencesKey("active_model")
+        val CUSTOM_BASE_URL = stringPreferencesKey("custom_base_url")
+        val ACTIVE_PROJECT_ID = stringPreferencesKey("active_project_id")
+        val GLOBAL_INSTRUCTIONS = stringPreferencesKey("global_instructions")
+        val MEMORY_CHAT = booleanPreferencesKey("memory_chat")
+        val MEMORY_CODE = booleanPreferencesKey("memory_code")
+        val STREAMING = booleanPreferencesKey("streaming")
+        val APP_LOCK = booleanPreferencesKey("app_lock")
+    }
+
+    val settings: StateFlow<AppSettings> = context.soulMindXDataStore.data
+        .catch { err ->
+            if (err is IOException) {
+                AppLogger.warn("SettingsRepository", "IOException reading DataStore, falling back to defaults", err)
+                emit(emptyPreferences())
+            } else {
+                throw err
+            }
+        }
+        .map { prefs ->
+            val provider = runCatching {
+                ProviderKind.valueOf(prefs[Keys.ACTIVE_PROVIDER] ?: ProviderKind.GEMINI.name)
+            }.getOrDefault(ProviderKind.GEMINI)
+            AppSettings(
+                themeMode = runCatching {
+                    ThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: ThemeMode.DARK.name)
+                }.getOrDefault(ThemeMode.DARK),
+                palette = ThemePalette.fromStored(prefs[Keys.PALETTE]),
+                chatDensity = runCatching {
+                    ChatDensity.valueOf(prefs[Keys.CHAT_DENSITY] ?: ChatDensity.DEFAULT.name)
+                }.getOrDefault(ChatDensity.DEFAULT),
+                collapseThinkingByDefault = prefs[Keys.COLLAPSE_THINKING] ?: true,
+                permissionMode = runCatching {
+                    PermissionMode.valueOf(prefs[Keys.PERMISSION_MODE] ?: PermissionMode.CONFIRM_RISKY.name)
+                }.getOrDefault(PermissionMode.CONFIRM_RISKY),
+                activeProviderKind = provider,
+                activeModel = prefs[Keys.ACTIVE_MODEL] ?: provider.defaultModel,
+                customBaseUrl = prefs[Keys.CUSTOM_BASE_URL] ?: "",
+                activeProjectId = prefs[Keys.ACTIVE_PROJECT_ID] ?: "default-workspace",
+                globalInstructions = prefs[Keys.GLOBAL_INSTRUCTIONS] ?: "",
+                memoryEnabledForChat = prefs[Keys.MEMORY_CHAT] ?: true,
+                memoryEnabledForCode = prefs[Keys.MEMORY_CODE] ?: true,
+                streamingEnabled = prefs[Keys.STREAMING] ?: true,
+                appLockEnabled = prefs[Keys.APP_LOCK] ?: false
+            )
+        }
+        .stateIn(
+            scope = scope,
+            started = SharingStarted.Eagerly,
+            initialValue = AppSettings()
+        )
+
+    suspend fun updateThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.name }
+    suspend fun updatePalette(palette: ThemePalette) = edit { it[Keys.PALETTE] = palette.name }
+    suspend fun updateDensity(density: ChatDensity) = edit { it[Keys.CHAT_DENSITY] = density.name }
+    suspend fun updateCollapseThinking(collapse: Boolean) = edit { it[Keys.COLLAPSE_THINKING] = collapse }
+    suspend fun updatePermissionMode(mode: PermissionMode) = edit { it[Keys.PERMISSION_MODE] = mode.name }
+    suspend fun updateActiveProject(projectId: String) = edit { it[Keys.ACTIVE_PROJECT_ID] = projectId }
+    suspend fun updateGlobalInstructions(text: String) = edit { it[Keys.GLOBAL_INSTRUCTIONS] = text }
+    suspend fun updateMemoryChat(enabled: Boolean) = edit { it[Keys.MEMORY_CHAT] = enabled }
+    suspend fun updateMemoryCode(enabled: Boolean) = edit { it[Keys.MEMORY_CODE] = enabled }
+    suspend fun updateStreaming(enabled: Boolean) = edit { it[Keys.STREAMING] = enabled }
+    suspend fun updateAppLock(enabled: Boolean) = edit { it[Keys.APP_LOCK] = enabled }
+
+    suspend fun updateProvider(kind: ProviderKind, model: String, customBaseUrl: String) = edit {
+        it[Keys.ACTIVE_PROVIDER] = kind.name
+        it[Keys.ACTIVE_MODEL] = model.ifBlank { kind.defaultModel }
+        it[Keys.CUSTOM_BASE_URL] = customBaseUrl.trim()
+    }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        runCatching {
+            context.soulMindXDataStore.edit(block)
+        }.onFailure { err ->
+            AppLogger.error("SettingsRepository", "Failed saving preference", err)
+        }
+    }
+}

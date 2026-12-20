@@ -1,0 +1,99 @@
+package com.soultechnologies.soulmindx
+
+import android.content.Context
+import androidx.room.Room
+import com.soultechnologies.soulmindx.ai.AiProviderClient
+import com.soultechnologies.soulmindx.core.AppBranding
+import com.soultechnologies.soulmindx.data.KeyVault
+import com.soultechnologies.soulmindx.data.SettingsRepository
+import com.soultechnologies.soulmindx.data.SoulMindXRepository
+import com.soultechnologies.soulmindx.data.WorkspaceManager
+import com.soultechnologies.soulmindx.data.db.SoulMindXDatabase
+import okhttp3.ConnectionPool
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+
+/**
+ * Lightweight manual constructor-injection container with lazy initialization
+ * so cold start stays fast (addressing the eager startup audit finding).
+ */
+class AppContainer(context: Context) {
+    private val appContext = context.applicationContext
+
+    val settings: SettingsRepository by lazy {
+        SettingsRepository(appContext)
+    }
+
+    val keyVault: KeyVault by lazy {
+        KeyVault(appContext)
+    }
+
+    val workspaceManager: WorkspaceManager by lazy {
+        WorkspaceManager(appContext)
+    }
+
+    private val database: SoulMindXDatabase by lazy {
+        Room.databaseBuilder(
+            appContext,
+            SoulMindXDatabase::class.java,
+            AppBranding.DATABASE_NAME
+        ).build()
+    }
+
+    val repository: SoulMindXRepository by lazy {
+        SoulMindXRepository(database.dao(), workspaceManager)
+    }
+
+    // Single shared HTTP client with connection pooling and explicit timeouts.
+    val httpClient: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectionPool(ConnectionPool(8, 5, TimeUnit.MINUTES))
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .build()
+    }
+
+    val aiClient: AiProviderClient by lazy {
+        AiProviderClient(httpClient)
+    }
+
+    val mcpClient: com.soultechnologies.soulmindx.integrations.mcp.McpClient by lazy {
+        com.soultechnologies.soulmindx.integrations.mcp.McpClient(httpClient)
+    }
+
+    val mcpRepository: com.soultechnologies.soulmindx.integrations.mcp.McpRepository by lazy {
+        com.soultechnologies.soulmindx.integrations.mcp.McpRepository(appContext, keyVault, mcpClient)
+    }
+
+    val telegramBotClient: com.soultechnologies.soulmindx.integrations.telegram.TelegramBotClient by lazy {
+        com.soultechnologies.soulmindx.integrations.telegram.TelegramBotClient(httpClient)
+    }
+
+    val telegramBridge: com.soultechnologies.soulmindx.integrations.telegram.TelegramBridgeManager by lazy {
+        com.soultechnologies.soulmindx.integrations.telegram.TelegramBridgeManager(
+            context = appContext,
+            keyVault = keyVault,
+            settingsRepo = settings,
+            aiClient = aiClient,
+            botClient = telegramBotClient
+        )
+    }
+
+    val sshClient: com.soultechnologies.soulmindx.integrations.ssh.SshSftpClient by lazy {
+        com.soultechnologies.soulmindx.integrations.ssh.SshSftpClient()
+    }
+
+    val sshRepository: com.soultechnologies.soulmindx.integrations.ssh.SshRepository by lazy {
+        com.soultechnologies.soulmindx.integrations.ssh.SshRepository(appContext, keyVault, sshClient)
+    }
+
+    val deviceShell: com.soultechnologies.soulmindx.integrations.device.DeviceShellManager by lazy {
+        com.soultechnologies.soulmindx.integrations.device.DeviceShellManager(appContext)
+    }
+
+    val localModels: com.soultechnologies.soulmindx.integrations.local.LocalModelRepository by lazy {
+        com.soultechnologies.soulmindx.integrations.local.LocalModelRepository(appContext)
+    }
+}

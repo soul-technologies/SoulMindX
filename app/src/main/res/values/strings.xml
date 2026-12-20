@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SoulMindX</string>
+    <string name="tagline">AI Coding &amp; Chat Workspace</string>
+    <string name="nav_code">Code</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_workspace">Files</string>
+    <string name="nav_automate">Automate</string>
+    <string name="nav_settings">Settings</string>
+    <string name="no_provider_title">Connect an AI provider</string>
+    <string name="no_provider_body">Add an API key for OpenAI, Anthropic, Gemini, or a local endpoint in Settings to start streaming real responses.</string>
+    <string name="configure_provider">Configure provider</string>
+</resources>

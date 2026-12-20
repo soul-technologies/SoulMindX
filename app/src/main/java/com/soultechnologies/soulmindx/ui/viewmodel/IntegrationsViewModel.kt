@@ -1,0 +1,422 @@
+package com.soultechnologies.soulmindx.ui.viewmodel
+
+import android.content.ContentResolver
+import android.net.Uri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.soultechnologies.soulmindx.AppContainer
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.integrations.device.ShellBackend
+import com.soultechnologies.soulmindx.integrations.local.LocalGgufModel
+import com.soultechnologies.soulmindx.integrations.mcp.McpServerConfig
+import com.soultechnologies.soulmindx.integrations.mcp.McpTool
+import com.soultechnologies.soulmindx.integrations.ssh.SftpEntry
+import com.soultechnologies.soulmindx.integrations.ssh.SshAuthType
+import com.soultechnologies.soulmindx.integrations.ssh.SshConnectOutcome
+import com.soultechnologies.soulmindx.integrations.ssh.SshProfile
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+
+data class HostKeyPrompt(
+    val profileId: String,
+    val host: String,
+    val port: Int,
+    val fingerprintSha256: String,
+    val previousFingerprint: String? = null
+)
+
+data class SftpBrowserState(
+    val activeProfileId: String? = null,
+    val currentPath: String = ".",
+    val entries: List<SftpEntry> = emptyList(),
+    val isBusy: Boolean = false
+)
+
+class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
+    val mcpServers = container.mcpRepository.servers
+    val mcpTools = container.mcpRepository.tools
+    val mcpOutput = container.mcpRepository.lastOutput
+
+    val telegramConfig = container.telegramBridge.config
+    val telegramState = container.telegramBridge.state
+
+    val sshProfiles = container.sshRepository.profiles
+    val sshOutput = container.sshRepository.lastOutput
+
+    val deviceStatus = container.deviceShell.status
+    val shellHistory = container.deviceShell.history
+
+    val localModels = container.localModels.models
+
+    private val _busyLabel = MutableStateFlow<String?>(null)
+    val busyLabel: StateFlow<String?> = _busyLabel.asStateFlow()
+
+    private val _hostKeyPrompt = MutableStateFlow<HostKeyPrompt?>(null)
+    val hostKeyPrompt: StateFlow<HostKeyPrompt?> = _hostKeyPrompt.asStateFlow()
+
+    private val _sftpState = MutableStateFlow(SftpBrowserState())
+    val sftpState: StateFlow<SftpBrowserState> = _sftpState.asStateFlow()
+
+    private val _snackbar = MutableSharedFlow<String>(extraBufferCapacity = 6)
+    val snackbar: SharedFlow<String> = _snackbar.asSharedFlow()
+
+    // ---------- MCP ----------
+    fun getMcpToken(serverId: String): String = container.mcpRepository.getToken(serverId)
+
+    fun saveMcpServer(name: String, endpointUrl: String, authHeader: String, useBearer: Boolean, token: String, existingId: String? = null) {
+        if (name.isBlank() || endpointUrl.isBlank()) return
+        viewModelScope.launch {
+            val cfg = McpServerConfig(
+                id = existingId ?: java.util.UUID.randomUUID().toString(),
+                name = name.trim(),
+                endpointUrl = endpointUrl.trim(),
+                authHeaderName = authHeader.trim().ifBlank { "Authorization" },
+                useBearerPrefix = useBearer
+            )
+            container.mcpRepository.saveServer(cfg, token)
+                .onSuccess { _snackbar.tryEmit("Saved MCP server ${cfg.name}") }
+                .onFailure { _snackbar.tryEmit("Invalid MCP URL: ${it.message}") }
+        }
+    }
+
+    fun deleteMcpServer(id: String) = viewModelScope.launch {
+        container.mcpRepository.deleteServer(id)
+        _snackbar.tryEmit("Removed MCP server")
+    }
+
+    fun connectMcp(server: McpServerConfig) = viewModelScope.launch {
+        _busyLabel.value = "Connecting ${server.name}…"
+        container.mcpRepository.connectServer(server)
+            .onSuccess { _snackbar.tryEmit("Connected ${server.name}: ${it.tools.size} tools") }
+            .onFailure { _snackbar.tryEmit("MCP error: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun callMcpTool(tool: McpTool, argsJson: String) = viewModelScope.launch {
+        _busyLabel.value = "Running ${tool.name}…"
+        container.mcpRepository.runTool(tool, argsJson)
+            .onSuccess { _snackbar.tryEmit("Ran ${tool.name}") }
+            .onFailure { _snackbar.tryEmit("Tool failed: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun clearMcpOutput() = container.mcpRepository.clearOutput()
+
+    // ---------- Telegram ----------
+    fun getTelegramToken(): String = container.telegramBridge.getToken()
+    fun hasTelegramToken(): Boolean = container.telegramBridge.hasToken()
+
+    fun saveTelegramConfig(token: String, allowedChatsCsv: String, systemPrompt: String, autoReply: Boolean) {
+        viewModelScope.launch {
+            container.telegramBridge.saveConfig(token, allowedChatsCsv, systemPrompt, autoReply)
+            _snackbar.tryEmit("Telegram settings saved")
+        }
+    }
+
+    fun verifyTelegramBot(tokenOverride: String? = null) = viewModelScope.launch {
+        _busyLabel.value = "Verifying Telegram bot…"
+        container.telegramBridge.verifyBot(tokenOverride)
+            .onSuccess { _snackbar.tryEmit("Verified @${it.username}") }
+            .onFailure { _snackbar.tryEmit("Telegram error: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun startTelegramBridge() = container.telegramBridge.startBridge()
+    fun stopTelegramBridge() = container.telegramBridge.stopBridge()
+
+    fun sendTelegramTest(chatIdRaw: String, text: String) = viewModelScope.launch {
+        val chatId = chatIdRaw.trim().toLongOrNull()
+        if (chatId == null) {
+            _snackbar.tryEmit("Enter a numeric Telegram Chat ID")
+            return@launch
+        }
+        container.telegramBridge.sendTestMessage(chatId, text.ifBlank { "Hello from SoulMindX!" })
+            .onSuccess { _snackbar.tryEmit("Sent message to $chatId") }
+            .onFailure { _snackbar.tryEmit("Send failed: ${it.message}") }
+    }
+
+    // ---------- SSH / SFTP ----------
+    fun getSshPassword(id: String): String = container.sshRepository.getPassword(id)
+    fun getSshKey(id: String): String = container.sshRepository.getPrivateKey(id)
+    fun getSshPassphrase(id: String): String = container.sshRepository.getPassphrase(id)
+
+    fun saveSshProfile(
+        existingId: String? = null,
+        name: String,
+        host: String,
+        portRaw: String,
+        username: String,
+        authType: SshAuthType,
+        remoteBase: String,
+        password: String,
+        privateKeyPem: String,
+        passphrase: String
+    ) {
+        val port = portRaw.trim().toIntOrNull() ?: 22
+        if (name.isBlank() || host.isBlank() || username.isBlank()) return
+        viewModelScope.launch {
+            val existingFp = existingId?.let { id -> sshProfiles.value.firstOrNull { it.id == id }?.pinnedHostFingerprintSha256 }.orEmpty()
+            val profile = SshProfile(
+                id = existingId ?: java.util.UUID.randomUUID().toString(),
+                name = name.trim(),
+                host = host.trim(),
+                port = port.coerceIn(1, 65535),
+                username = username.trim(),
+                authType = authType,
+                remoteBasePath = remoteBase.trim().ifBlank { "." },
+                pinnedHostFingerprintSha256 = existingFp
+            )
+            container.sshRepository.saveProfile(profile, password, privateKeyPem, passphrase)
+            _snackbar.tryEmit("Saved SSH profile ${profile.name}")
+        }
+    }
+
+    fun deleteSshProfile(id: String) = viewModelScope.launch {
+        container.sshRepository.deleteProfile(id)
+        if (_sftpState.value.activeProfileId == id) _sftpState.value = SftpBrowserState()
+        _snackbar.tryEmit("Removed SSH profile")
+    }
+
+    fun testSshProfile(profile: SshProfile) = viewModelScope.launch {
+        _busyLabel.value = "Probing ${profile.host}…"
+        when (val res = container.sshClient.probeHostKey(
+            profile,
+            getSshPassword(profile.id),
+            getSshKey(profile.id),
+            getSshPassphrase(profile.id)
+        )) {
+            is SshConnectOutcome.Success -> {
+                container.sshRepository.setLastOutput("${res.value}\nPinned: ${res.fingerprintSha256}")
+                _snackbar.tryEmit(res.value)
+            }
+            is SshConnectOutcome.HostKeyUntrusted -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
+            }
+            is SshConnectOutcome.HostKeyChanged -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
+            }
+            is SshConnectOutcome.Failure -> {
+                container.sshRepository.setLastOutput("SSH Error: ${res.message}")
+                _snackbar.tryEmit("SSH failed: ${res.message}")
+            }
+        }
+        _busyLabel.value = null
+    }
+
+    fun trustHostKeyAndClose() = viewModelScope.launch {
+        val prompt = _hostKeyPrompt.value ?: return@launch
+        container.sshRepository.pinHostKey(prompt.profileId, prompt.fingerprintSha256)
+        _hostKeyPrompt.value = null
+        _snackbar.tryEmit("Host key pinned for ${prompt.host}")
+    }
+
+    fun dismissHostKeyPrompt() {
+        _hostKeyPrompt.value = null
+    }
+
+    fun runSshCommand(profile: SshProfile, command: String) = viewModelScope.launch {
+        if (command.isBlank()) return@launch
+        _busyLabel.value = "Running SSH command…"
+        when (val res = container.sshClient.execCommand(
+            profile,
+            getSshPassword(profile.id),
+            getSshKey(profile.id),
+            getSshPassphrase(profile.id),
+            command.trim()
+        )) {
+            is SshConnectOutcome.Success -> {
+                val r = res.value
+                val text = buildString {
+                    appendLine("$ ${r.command}  [exit ${r.exitCode} • ${r.durationMs}ms]")
+                    if (r.stdout.isNotBlank()) appendLine(r.stdout.trimEnd())
+                    if (r.stderr.isNotBlank()) appendLine("[stderr]\n${r.stderr.trimEnd()}")
+                }.trimEnd()
+                container.sshRepository.setLastOutput(text)
+            }
+            is SshConnectOutcome.HostKeyUntrusted -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
+            }
+            is SshConnectOutcome.HostKeyChanged -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
+            }
+            is SshConnectOutcome.Failure -> {
+                container.sshRepository.setLastOutput("SSH Error: ${res.message}")
+                _snackbar.tryEmit("SSH error: ${res.message}")
+            }
+        }
+        _busyLabel.value = null
+    }
+
+    fun openSftpDirectory(profile: SshProfile, path: String = profile.remoteBasePath) = viewModelScope.launch {
+        _sftpState.value = _sftpState.value.copy(activeProfileId = profile.id, isBusy = true)
+        when (val res = container.sshClient.listDirectory(
+            profile,
+            getSshPassword(profile.id),
+            getSshKey(profile.id),
+            getSshPassphrase(profile.id),
+            path
+        )) {
+            is SshConnectOutcome.Success -> {
+                val (pwd, entries) = res.value
+                _sftpState.value = SftpBrowserState(profile.id, pwd, entries, isBusy = false)
+            }
+            is SshConnectOutcome.HostKeyUntrusted -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
+                _sftpState.value = _sftpState.value.copy(isBusy = false)
+            }
+            is SshConnectOutcome.HostKeyChanged -> {
+                _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
+                _sftpState.value = _sftpState.value.copy(isBusy = false)
+            }
+            is SshConnectOutcome.Failure -> {
+                _sftpState.value = _sftpState.value.copy(isBusy = false)
+                _snackbar.tryEmit("SFTP error: ${res.message}")
+            }
+        }
+    }
+
+    fun downloadSftpFile(profile: SshProfile, entry: SftpEntry) = viewModelScope.launch {
+        val activeProject = container.settings.settings.value.activeProjectId
+        val workspaceDir = container.workspaceManager.ensureProjectFolder(activeProject)
+        val safeName = entry.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        val dest = File(workspaceDir, "sftp_downloads/$safeName")
+        _busyLabel.value = "Downloading ${entry.name}…"
+        when (val res = container.sshClient.downloadFileToLocal(
+            profile,
+            getSshPassword(profile.id),
+            getSshKey(profile.id),
+            getSshPassphrase(profile.id),
+            entry.fullPath,
+            dest
+        )) {
+            is SshConnectOutcome.Success -> _snackbar.tryEmit("Saved to workspace: sftp_downloads/$safeName (${res.value} B)")
+            is SshConnectOutcome.Failure -> _snackbar.tryEmit("Download failed: ${res.message}")
+            is SshConnectOutcome.HostKeyUntrusted -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
+            is SshConnectOutcome.HostKeyChanged -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
+        }
+        _busyLabel.value = null
+    }
+
+    fun uploadSftpFromUri(profile: SshProfile, remoteDir: String, fileName: String, uri: Uri, resolver: ContentResolver) =
+        viewModelScope.launch {
+            val stream = resolver.openInputStream(uri)
+            if (stream == null) {
+                _snackbar.tryEmit("Cannot read selected file")
+                return@launch
+            }
+            val remotePath = if (remoteDir.endsWith("/")) "$remoteDir$fileName" else "$remoteDir/$fileName"
+            _busyLabel.value = "Uploading $fileName…"
+            when (val res = container.sshClient.uploadStream(
+                profile,
+                getSshPassword(profile.id),
+                getSshKey(profile.id),
+                getSshPassphrase(profile.id),
+                remotePath,
+                stream
+            )) {
+                is SshConnectOutcome.Success -> {
+                    _snackbar.tryEmit("Uploaded $fileName")
+                    openSftpDirectory(profile, remoteDir)
+                }
+                is SshConnectOutcome.Failure -> _snackbar.tryEmit("Upload failed: ${res.message}")
+                is SshConnectOutcome.HostKeyUntrusted -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
+                is SshConnectOutcome.HostKeyChanged -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
+            }
+            _busyLabel.value = null
+        }
+
+    fun deleteSftpEntry(profile: SshProfile, entry: SftpEntry) = viewModelScope.launch {
+        when (val res = container.sshClient.deleteEntry(
+            profile,
+            getSshPassword(profile.id),
+            getSshKey(profile.id),
+            getSshPassphrase(profile.id),
+            entry
+        )) {
+            is SshConnectOutcome.Success -> {
+                _snackbar.tryEmit("Deleted ${entry.name}")
+                openSftpDirectory(profile, _sftpState.value.currentPath)
+            }
+            is SshConnectOutcome.Failure -> _snackbar.tryEmit("Delete failed: ${res.message}")
+            else -> Unit
+        }
+    }
+
+    // ---------- Device Shell / Shizuku / Root / ADB ----------
+    fun refreshDeviceStatus() = container.deviceShell.refreshStatus()
+    fun requestShizukuPermission() = container.deviceShell.requestShizukuPermission()
+    fun bindShizukuService() = container.deviceShell.bindShizukuService()
+
+    fun probeWirelessAdb(host: String, portRaw: String) = viewModelScope.launch {
+        val port = portRaw.trim().toIntOrNull() ?: 5555
+        _busyLabel.value = "Probing $host:$port…"
+        container.deviceShell.probeWirelessAdbEndpoint(host, port)
+            .onSuccess { _snackbar.tryEmit(it) }
+            .onFailure { _snackbar.tryEmit("ADB probe failed: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun executeShellCommand(backend: ShellBackend, command: String) = viewModelScope.launch {
+        if (command.isBlank()) return@launch
+        val activeProject = container.settings.settings.value.activeProjectId
+        val workDir = container.workspaceManager.ensureProjectFolder(activeProject)
+        _busyLabel.value = "Running via ${backend.label}…"
+        container.deviceShell.execute(backend, command, workDir)
+        _busyLabel.value = null
+    }
+
+    fun clearShellHistory() = container.deviceShell.clearHistory()
+
+    // ---------- Local GGUF ----------
+    fun availableRamMb(): Long = container.localModels.availableDeviceRamMb()
+    fun totalRamMb(): Long = container.localModels.totalDeviceRamMb()
+
+    fun importGguf(uri: Uri) = viewModelScope.launch {
+        _busyLabel.value = "Inspecting GGUF header…"
+        container.localModels.importFromUri(uri)
+            .onSuccess { _snackbar.tryEmit("Imported ${it.displayName} (${it.quantizationLabel})") }
+            .onFailure { _snackbar.tryEmit("GGUF error: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun verifyGgufSha256(model: LocalGgufModel) = viewModelScope.launch {
+        _busyLabel.value = "Computing SHA-256…"
+        container.localModels.computeSha256(model)
+            .onSuccess { _snackbar.tryEmit("SHA-256 verified and stored") }
+            .onFailure { _snackbar.tryEmit("Hash error: ${it.message}") }
+        _busyLabel.value = null
+    }
+
+    fun updateGgufParams(model: LocalGgufModel) = viewModelScope.launch {
+        container.localModels.updateModelParams(model)
+        _snackbar.tryEmit("Updated parameters for ${model.displayName}")
+    }
+
+    fun deleteGgufModel(id: String) = viewModelScope.launch {
+        container.localModels.deleteModel(id)
+        _snackbar.tryEmit("Removed GGUF entry")
+    }
+
+    fun activateLocalServerForModel(model: LocalGgufModel) = viewModelScope.launch {
+        val url = "http://127.0.0.1:${model.serverPort}/v1"
+        container.keyVault.setBaseUrlOverride(ProviderKind.LOCAL_OLLAMA, url)
+        container.keyVault.setModelOverride(ProviderKind.LOCAL_OLLAMA, model.displayName)
+        container.settings.updateProvider(ProviderKind.LOCAL_OLLAMA, model.displayName, url)
+        _snackbar.tryEmit("Active provider switched to local server ($url)")
+    }
+
+    fun probeLocalServer(port: Int) = viewModelScope.launch {
+        val url = "http://127.0.0.1:$port/v1"
+        _busyLabel.value = "Checking $url…"
+        container.aiClient.testConnection(ProviderKind.LOCAL_OLLAMA, url, "")
+            .onSuccess { _snackbar.tryEmit("Local server online: $it") }
+            .onFailure { _snackbar.tryEmit("Server not reachable on port $port") }
+        _busyLabel.value = null
+    }
+}

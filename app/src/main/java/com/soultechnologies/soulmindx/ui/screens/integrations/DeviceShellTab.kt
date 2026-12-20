@@ -1,0 +1,228 @@
+package com.soultechnologies.soulmindx.ui.screens.integrations
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soultechnologies.soulmindx.integrations.device.ShellBackend
+import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
+
+@Composable
+fun DeviceShellTab(viewModel: IntegrationsViewModel) {
+    val status by viewModel.deviceStatus.collectAsStateWithLifecycle()
+    val history by viewModel.shellHistory.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var selectedBackend by remember { mutableStateOf(ShellBackend.APP_SHELL) }
+    var command by remember { mutableStateOf("id && uname -a") }
+    var adbHost by remember { mutableStateOf("127.0.0.1") }
+    var adbPort by remember { mutableStateOf("5555") }
+    var pendingConfirm by remember { mutableStateOf<Pair<ShellBackend, String>?>(null) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Device Runtime Status", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        IconButton(onClick = viewModel::refreshDeviceStatus) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh status")
+                        }
+                    }
+                    Text("${status.androidVersion} • ABI: ${status.deviceAbi}", style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        "Shizuku: ${
+                            when {
+                                status.shizukuServiceBound -> "Bound & ready (UID ${status.shizukuUid ?: "?"})"
+                                status.shizukuPermissionGranted -> "Permission granted (tap Bind)"
+                                status.shizukuRunning -> "Running (needs permission)"
+                                status.shizukuInstalled -> "Installed, not started"
+                                else -> "Not installed"
+                            }
+                        }",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (status.shizukuServiceBound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "Root (su): ${status.rootBinaryPath ?: "Not detected"}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (status.rootBinaryPath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "USB Debugging: ${if (status.usbDebuggingEnabled) "ON" else "OFF"} • Wireless Debugging: ${if (status.wirelessDebuggingEnabled) "ON" else "OFF"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = viewModel::requestShizukuPermission) {
+                            Text("Request Shizuku")
+                        }
+                        OutlinedButton(onClick = viewModel::bindShizukuService) {
+                            Text("Bind Service")
+                        }
+                        IconButton(onClick = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+                        }) {
+                            Icon(Icons.Default.Settings, contentDescription = "Open Developer Options")
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Wireless ADB Endpoint Probe", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(adbHost, { adbHost = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(adbPort, { adbPort = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.width(96.dp))
+                    }
+                    OutlinedButton(onClick = { viewModel.probeWirelessAdb(adbHost, adbPort) }, modifier = Modifier.fillMaxWidth()) {
+                        Text("Check TCP Reachability")
+                    }
+                    status.adbProbeResult?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Text(
+                        "Tip: For wireless ADB shell commands on-device, pair Shizuku with Android Wireless Debugging and use the Shizuku backend below.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Shell Console", style = MaterialTheme.typography.titleSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ShellBackend.entries.forEach { backend ->
+                            FilterChip(
+                                selected = selectedBackend == backend,
+                                onClick = { selectedBackend = backend },
+                                label = { Text(backend.label) }
+                            )
+                        }
+                    }
+                    Text(selectedBackend.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = command,
+                        onValueChange = { command = it },
+                        label = { Text("Shell command") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            if (selectedBackend == ShellBackend.APP_SHELL) {
+                                viewModel.executeShellCommand(selectedBackend, command)
+                            } else {
+                                pendingConfirm = selectedBackend to command
+                            }
+                        },
+                        enabled = command.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth().testTag("run_shell_command_button")
+                    ) {
+                        Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Run via ${selectedBackend.label}")
+                    }
+                }
+            }
+        }
+
+        if (history.isNotEmpty()) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Command History (${history.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    TextButton(onClick = viewModel::clearShellHistory) { Text("Clear") }
+                }
+            }
+            items(history, key = { it.id }) { rec ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "${rec.backend.label} • exit ${rec.exitCode} • ${rec.durationMs}ms",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (rec.exitCode == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                        )
+                        Text("$ ${rec.command}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        Spacer(Modifier.height(4.dp))
+                        Text(rec.output, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                    }
+                }
+            }
+        }
+    }
+
+    pendingConfirm?.let { (backend, cmd) ->
+        AlertDialog(
+            onDismissRequest = { pendingConfirm = null },
+            title = { Text("Confirm ${backend.label} Command") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Privileged commands run outside the app sandbox. Only execute commands you trust:",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Text(cmd, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.executeShellCommand(backend, cmd)
+                    pendingConfirm = null
+                }) { Text("Execute") }
+            },
+            dismissButton = { TextButton(onClick = { pendingConfirm = null }) { Text("Cancel") } }
+        )
+    }
+}

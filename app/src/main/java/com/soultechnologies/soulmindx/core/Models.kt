@@ -1,0 +1,152 @@
+package com.soultechnologies.soulmindx.core
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+enum class ConversationKind { CODE, CHAT }
+
+@Serializable
+enum class MessageRole { SYSTEM, USER, ASSISTANT, TOOL }
+
+@Serializable
+enum class PermissionMode(val label: String, val summary: String) {
+    READ_ONLY("Read only", "Analyze and suggest without modifying workspace files."),
+    CONFIRM_RISKY("Confirm risky", "Ask before editing or deleting files."),
+    FULL_AUTO("Full auto", "Apply edits inside the active workspace automatically.")
+}
+
+@Serializable
+enum class ThemeMode(val label: String) {
+    DARK("Dark"),
+    LIGHT("Light"),
+    SYSTEM("System")
+}
+
+@Serializable
+enum class ChatDensity(val label: String, val spacingMultiplier: Float) {
+    COMPACT("Compact", 0.78f),
+    DEFAULT("Default", 1.0f),
+    COMFORTABLE("Comfortable", 1.25f)
+}
+
+/**
+ * Preserves all 12 SoulMind color palettes; defaults to FOREST (signature emerald #3DDC84).
+ */
+@Serializable
+enum class ThemePalette(val displayName: String) {
+    FOREST("Emerald"),
+    BLUE("Blue"),
+    OCEAN("Ocean"),
+    INDIGO("Indigo"),
+    LAVENDER("Lavender"),
+    ORCHID("Orchid"),
+    ROSE("Rose"),
+    CORAL("Coral"),
+    AMBER("Amber"),
+    LIME("Lime"),
+    TEAL("Teal"),
+    SLATE("Slate");
+
+    companion object {
+        fun fromStored(value: String?): ThemePalette =
+            entries.firstOrNull { it.name == value } ?: FOREST
+    }
+}
+
+@Serializable
+enum class ProviderKind(
+    val displayName: String,
+    val defaultBaseUrl: String,
+    val defaultModel: String,
+    val requiresApiKey: Boolean,
+    val sampleModels: List<String>
+) {
+    GEMINI(
+        displayName = "Google Gemini",
+        defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta",
+        defaultModel = "gemini-2.5-flash",
+        requiresApiKey = true,
+        sampleModels = listOf("gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash")
+    ),
+    OPENAI_COMPAT(
+        displayName = "OpenAI / Compatible",
+        defaultBaseUrl = "https://api.openai.com/v1",
+        defaultModel = "gpt-4o-mini",
+        requiresApiKey = true,
+        sampleModels = listOf("gpt-4o-mini", "gpt-4.1", "o4-mini", "deepseek-chat")
+    ),
+    ANTHROPIC(
+        displayName = "Anthropic Claude",
+        defaultBaseUrl = "https://api.anthropic.com/v1",
+        defaultModel = "claude-sonnet-4-20250514",
+        requiresApiKey = true,
+        sampleModels = listOf("claude-sonnet-4-20250514", "claude-3-5-haiku-latest")
+    ),
+    LOCAL_OLLAMA(
+        displayName = "Local / Ollama",
+        defaultBaseUrl = "http://127.0.0.1:11434/v1",
+        defaultModel = "qwen2.5-coder:7b",
+        requiresApiKey = false,
+        sampleModels = listOf("qwen2.5-coder:7b", "llama3.2:3b", "deepseek-r1:7b")
+    )
+}
+
+@Serializable
+enum class MemoryScope(val label: String) {
+    SHARED("Shared"),
+    CODE("Code"),
+    CHAT("Chat"),
+    PROJECT("Project")
+}
+
+@Serializable
+enum class MemoryFolder(val label: String) {
+    PROFILE("Profile"),
+    PREFERENCE("Preference"),
+    PROJECT("Project"),
+    DECISION("Decision"),
+    FACT("Fact")
+}
+
+@Serializable
+enum class AutomationFrequency(val label: String) {
+    ONCE("Once"),
+    HOURLY("Hourly"),
+    DAILY("Daily"),
+    MANUAL("Manual")
+}
+
+@Serializable
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.DARK,
+    val palette: ThemePalette = ThemePalette.FOREST,
+    val chatDensity: ChatDensity = ChatDensity.DEFAULT,
+    val collapseThinkingByDefault: Boolean = true,
+    val permissionMode: PermissionMode = PermissionMode.CONFIRM_RISKY,
+    val activeProviderKind: ProviderKind = ProviderKind.GEMINI,
+    val activeModel: String = ProviderKind.GEMINI.defaultModel,
+    val customBaseUrl: String = "",
+    val activeProjectId: String = "default-workspace",
+    val globalInstructions: String = "",
+    val memoryEnabledForChat: Boolean = true,
+    val memoryEnabledForCode: Boolean = true,
+    val streamingEnabled: Boolean = true,
+    val appLockEnabled: Boolean = false
+)
+
+@Serializable
+data class ToolActivity(
+    val name: String,
+    val target: String,
+    val summary: String,
+    val isError: Boolean = false
+)
+
+@Serializable
+data class ProviderStatus(
+    val kind: ProviderKind,
+    val baseUrl: String,
+    val model: String,
+    val hasKey: Boolean,
+    val isActive: Boolean
+)

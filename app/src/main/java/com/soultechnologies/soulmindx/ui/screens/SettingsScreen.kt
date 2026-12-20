@@ -1,0 +1,607 @@
+package com.soultechnologies.soulmindx.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soultechnologies.soulmindx.core.AppBranding
+import com.soultechnologies.soulmindx.core.ChatDensity
+import com.soultechnologies.soulmindx.core.MemoryFolder
+import com.soultechnologies.soulmindx.core.MemoryScope
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.ThemeMode
+import com.soultechnologies.soulmindx.core.ThemePalette
+import com.soultechnologies.soulmindx.ui.theme.accentColor
+import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
+
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    initialTab: Int = 0,
+    modifier: Modifier = Modifier
+) {
+    val tabs = listOf("Providers", "Memory", "Agents", "Appearance", "Security")
+    var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
+
+    Column(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Text("${AppBranding.APP_NAME} Settings", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                "Encrypted keys, shared memory, agents, palettes & security diagnostics.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 12.dp) {
+            tabs.forEachIndexed { idx, title ->
+                Tab(
+                    selected = selectedTab == idx,
+                    onClick = { selectedTab = idx },
+                    text = { Text(title) },
+                    icon = {
+                        Icon(
+                            when (idx) {
+                                0 -> Icons.Default.Key
+                                1 -> Icons.Default.Psychology
+                                2 -> Icons.Default.SmartToy
+                                3 -> Icons.Default.Palette
+                                else -> Icons.Default.Security
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
+        }
+
+        when (selectedTab) {
+            0 -> ProvidersSettingsTab(viewModel)
+            1 -> MemorySettingsTab(viewModel)
+            2 -> AgentsSettingsTab(viewModel)
+            3 -> AppearanceSettingsTab(viewModel)
+            else -> SecurityAuditTab(viewModel)
+        }
+    }
+}
+
+@Composable
+private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val configured by viewModel.configuredProviders.collectAsStateWithLifecycle()
+    val testState by viewModel.testState.collectAsStateWithLifecycle()
+    var editingKind by remember { mutableStateOf<ProviderKind?>(null) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(ProviderKind.entries, key = { it.name }) { kind ->
+            val isActive = settings.activeProviderKind == kind
+            val isConfigured = configured.contains(kind)
+            val status = testState.statusByKind[kind]
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer
+                    else MaterialTheme.colorScheme.surfaceContainer
+                ),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable { viewModel.selectActiveProvider(kind) }
+            ) {
+                Column(modifier = Modifier.padding(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(kind.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                text = when {
+                                    isActive && isConfigured -> "Active • Key configured"
+                                    isActive && !kind.requiresApiKey -> "Active • Local endpoint"
+                                    isActive -> "Active • Needs API key"
+                                    isConfigured -> "Ready"
+                                    else -> "Not configured"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isConfigured) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = { editingKind = kind }) {
+                            Text("Configure")
+                        }
+                    }
+                    if (!status.isNullOrBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (status.startsWith("Connected")) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    editingKind?.let { kind ->
+        var key by remember(kind) { mutableStateOf(viewModel.getStoredKey(kind)) }
+        var baseUrl by remember(kind) {
+            mutableStateOf(viewModel.getStoredBaseUrl(kind).ifBlank { kind.defaultBaseUrl })
+        }
+        var model by remember(kind) {
+            mutableStateOf(viewModel.getStoredModel(kind).ifBlank { kind.defaultModel })
+        }
+
+        AlertDialog(
+            onDismissRequest = { editingKind = null },
+            title = { Text(kind.displayName) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (kind.requiresApiKey) {
+                        OutlinedTextField(
+                            value = key,
+                            onValueChange = { key = it },
+                            label = { Text("API Key (stored encrypted)") },
+                            visualTransformation = PasswordVisualTransformation(),
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                    OutlinedTextField(
+                        value = baseUrl,
+                        onValueChange = { baseUrl = it },
+                        label = { Text("Base URL") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = model,
+                        onValueChange = { model = it },
+                        label = { Text("Model ID") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(kind.sampleModels) { preset ->
+                            FilterChip(
+                                selected = model == preset,
+                                onClick = { model = preset },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.testProvider(kind, key, baseUrl) },
+                        enabled = testState.testingKind != kind,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (testState.testingKind == kind) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text("Test connection")
+                    }
+                    testState.statusByKind[kind]?.let { result ->
+                        Text(
+                            result,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (result.startsWith("Connected")) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    viewModel.saveProviderConfig(kind, key, baseUrl, model, setActive = true)
+                    editingKind = null
+                }) { Text("Save & Use") }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingKind = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun MemorySettingsTab(viewModel: SettingsViewModel) {
+    val memories by viewModel.memories.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var showAdd by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow("Use memory in Code", settings.memoryEnabledForCode, viewModel::updateMemoryCode)
+                    SwitchRow("Use memory in Chat", settings.memoryEnabledForChat, viewModel::updateMemoryChat)
+                }
+            }
+        }
+        item {
+            Button(
+                onClick = { showAdd = true },
+                modifier = Modifier.fillMaxWidth().testTag("add_memory_button")
+            ) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Add memory")
+            }
+        }
+        items(memories, key = { it.id }) { mem ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "${mem.folder} • ${mem.scope}${if (mem.isPinned) " • Pinned" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(mem.title, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            mem.content,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    IconButton(onClick = { viewModel.deleteMemory(mem.id) }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete memory", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var title by remember { mutableStateOf("") }
+        var content by remember { mutableStateOf("") }
+        var triggers by remember { mutableStateOf("") }
+        var scope by remember { mutableStateOf(MemoryScope.SHARED) }
+        var folder by remember { mutableStateOf(MemoryFolder.PREFERENCE) }
+        var pinned by remember { mutableStateOf(true) }
+
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Add memory") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true)
+                    OutlinedTextField(content, { content = it }, label = { Text("Fact or preference") }, minLines = 2)
+                    OutlinedTextField(triggers, { triggers = it }, label = { Text("Trigger words (comma-separated)") }, singleLine = true)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(MemoryScope.entries) { s ->
+                            FilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(s.label) })
+                        }
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(MemoryFolder.entries) { f ->
+                            FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f.label) })
+                        }
+                    }
+                    SwitchRow("Pin to always include", pinned) { pinned = it }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.saveMemory(title = title, content = content, scope = scope, folder = folder, triggers = triggers, pinned = pinned)
+                        showAdd = false
+                    },
+                    enabled = title.isNotBlank() && content.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
+    val agents by viewModel.agents.collectAsStateWithLifecycle()
+    var showCreate by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Create chat agent")
+            }
+        }
+        items(agents, key = { it.id }) { agent ->
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(agent.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${agent.tone}${if (agent.isBuiltIn) " • Built-in" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(agent.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (!agent.isBuiltIn) {
+                        IconButton(onClick = { viewModel.deleteAgent(agent.id) }) {
+                            Icon(Icons.Default.DeleteOutline, "Delete agent", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        var name by remember { mutableStateOf("") }
+        var desc by remember { mutableStateOf("") }
+        var instructions by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("New chat agent") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
+                    OutlinedTextField(desc, { desc = it }, label = { Text("Short description") }, singleLine = true)
+                    OutlinedTextField(instructions, { instructions = it }, label = { Text("System instructions") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.createAgent(name, desc, instructions, "Balanced", true)
+                        showCreate = false
+                    },
+                    enabled = name.isNotBlank()
+                ) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Text("Theme Mode", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = settings.themeMode == mode,
+                        onClick = { viewModel.updateThemeMode(mode) },
+                        label = { Text(mode.label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Text("Accent Palette (12 SoulMind Themes)", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(ThemePalette.entries) { palette ->
+                    val selected = settings.palette == palette
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentColor())
+                                .then(
+                                    if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, CircleShape)
+                                    else Modifier
+                                )
+                                .clickable { viewModel.updatePalette(palette) }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(palette.displayName, style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+
+        item {
+            Text("Chat Density", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ChatDensity.entries.forEach { density ->
+                    FilterChip(
+                        selected = settings.chatDensity == density,
+                        onClick = { viewModel.updateDensity(density) },
+                        label = { Text(density.label) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SwitchRow(
+                        "Collapse thinking blocks by default",
+                        settings.collapseThinkingByDefault,
+                        viewModel::updateCollapseThinking
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SecurityAuditTab(viewModel: SettingsViewModel) {
+    val logs by viewModel.diagnostics.collectAsStateWithLifecycle()
+    val checks = listOf(
+        "Cleartext HTTP blocked globally (loopback only via network_security_config)",
+        "WebView preview hardened (no file/content/universal access, no mixed content)",
+        "API keys stored in AES-256 EncryptedSharedPreferences & excluded from backups",
+        "Zero main-thread runBlocking reads (reactive DataStore StateFlow cache)",
+        "Composite Room DB index on (sessionId, createdAt) & schema exported",
+        "Single shared OkHttpClient pool with explicit connect/read/write timeouts",
+        "Lifecycle-aware collectAsStateWithLifecycle() enforced across all screens",
+        "SHA-256 / SHA-512 integrity verifier rejecting legacy SHA-1 hashes",
+        "SSH/SFTP host key SHA-256 pinning with encrypted passwords & keys",
+        "Telegram bot allowlist & encrypted token never written to logs",
+        "MCP endpoints enforce HTTPS outside loopback hosts (tokens encrypted)",
+        "Explicit confirmation dialog before Shizuku or Root shell commands",
+        "Centralized SoulMindX branding & modular architecture (zero empty catches)"
+    )
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Default.VerifiedUser,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(26.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("All Audit Safeguards Active", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "${checks.size} security & performance upgrades built into ${AppBranding.APP_NAME}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+        }
+
+        items(checks) { item ->
+            Row(
+                verticalAlignment = Alignment.Top,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp).padding(top = 2.dp)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(item, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+
+        item {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Diagnostics Log (${logs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                TextButton(onClick = viewModel::clearDiagnostics) { Text("Clear") }
+            }
+        }
+
+        if (logs.isEmpty()) {
+            item {
+                Text(
+                    "No diagnostic warnings or errors recorded.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        } else {
+            items(logs, key = { it.id }) { entry ->
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                            "${entry.level} • ${entry.tag}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(entry.message, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}

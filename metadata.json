@@ -1,0 +1,6 @@
+{
+  "name": "SoulMindX",
+  "description": "AI coding and chat workspace with multi-provider streaming, local file editor, memory, agents, and automations.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
