@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Memory
@@ -44,7 +45,7 @@ fun ToolsHubScreen(
     onRunPrompt: (ConversationKind, String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf("MCP", "Telegram", "SSH/SFTP", "Device", "GGUF", "Automate")
+    val tabs = listOf("MCP", "My tools", "Telegram", "SSH/SFTP", "Device", "GGUF", "Automate")
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     val busyLabel by integrationsVm.busyLabel.collectAsStateWithLifecycle()
 
@@ -78,10 +79,11 @@ fun ToolsHubScreen(
                         Icon(
                             when (idx) {
                                 0 -> Icons.Default.Hub
-                                1 -> Icons.AutoMirrored.Filled.Send
-                                2 -> Icons.Default.Cloud
-                                3 -> Icons.Default.Security
-                                4 -> Icons.Default.Memory
+                                1 -> Icons.Default.Build
+                                2 -> Icons.AutoMirrored.Filled.Send
+                                3 -> Icons.Default.Cloud
+                                4 -> Icons.Default.Security
+                                5 -> Icons.Default.Memory
                                 else -> Icons.Default.Schedule
                             },
                             contentDescription = null,
@@ -95,10 +97,11 @@ fun ToolsHubScreen(
 
         when (selectedTab) {
             0 -> McpTab(integrationsVm)
-            1 -> TelegramTab(integrationsVm)
-            2 -> SshSftpTab(integrationsVm)
-            3 -> DeviceShellTab(integrationsVm)
-            4 -> LocalGgufTab(integrationsVm)
+            1 -> UserToolsTab(integrationsVm)
+            2 -> TelegramTab(integrationsVm)
+            3 -> SshSftpTab(integrationsVm)
+            4 -> DeviceShellTab(integrationsVm)
+            5 -> LocalGgufTab(integrationsVm)
             else -> AutomateScreen(viewModel = settingsVm, onRunPrompt = onRunPrompt)
         }
     }

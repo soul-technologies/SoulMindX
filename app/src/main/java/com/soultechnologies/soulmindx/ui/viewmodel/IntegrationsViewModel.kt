@@ -354,6 +354,25 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     fun bindShizukuService() = container.deviceShell.bindShizukuService()
 
     val wirelessAdbState = container.deviceShell.wirelessAdbState
+    val userTools = container.userTools.tools
+
+    fun saveUserTool(name: String, description: String, parametersJson: String, command: String) =
+        viewModelScope.launch {
+            container.userTools.save(
+                com.soultechnologies.soulmindx.tools.UserTool(
+                    name = name.trim(),
+                    description = description.trim(),
+                    parametersJson = parametersJson.trim().ifBlank { """{"type":"object","properties":{}}""" },
+                    commandTemplate = command.trim()
+                )
+            ).onSuccess { _snackbar.tryEmit("Added ${name.trim()}: it is offered to the model from the next message.") }
+                .onFailure { _snackbar.tryEmit(it.message ?: "Could not save the tool") }
+        }
+
+    fun removeUserTool(id: String) = viewModelScope.launch { container.userTools.remove(id) }
+
+    fun setUserToolEnabled(id: String, enabled: Boolean) =
+        viewModelScope.launch { container.userTools.setEnabled(id, enabled) }
 
     fun pairWirelessAdb(code: String, pairingPortRaw: String) = viewModelScope.launch {
         _busyLabel.value = "Pairing with wireless debugging…"
