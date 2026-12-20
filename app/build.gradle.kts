@@ -62,7 +62,11 @@ android {
                 "META-INF/LICENSE",
                 "META-INF/LICENSE.txt",
                 "META-INF/NOTICE",
-                "META-INF/NOTICE.txt"
+                "META-INF/NOTICE.txt",
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE.md",
+                "META-INF/*.version",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF"
             )
         }
     }
