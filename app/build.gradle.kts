@@ -5,18 +5,53 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// The wireless debugging pairing is JNI. AGP resolves a pinned NDK only from
+// <sdk>/ndk/<version>, so a machine without that exact version configures without
+// native code instead of failing; every published build installs it first.
+val pinnedNdk = "27.2.12479018"
+val hasNdk: Boolean = run {
+    val sdk = System.getenv("ANDROID_HOME")?.takeIf { it.isNotBlank() }?.let { File(it) }
+        ?: rootProject.file("local.properties").takeIf { it.exists() }
+            ?.readLines()?.firstOrNull { it.trim().startsWith("sdk.dir=") }
+            ?.substringAfter("=")?.trim()?.let { File(it) }
+        ?: return@run false
+    sdk.resolve("ndk/$pinnedNdk").isDirectory
+}
+
 android {
     namespace = "com.soultechnologies.soulmindx"
     compileSdk = 36
+    if (hasNdk) {
+        ndkVersion = pinnedNdk
+    } else {
+        logger.warn("app: NDK $pinnedNdk not found, configuring without the wireless pairing library")
+    }
 
     defaultConfig {
         applicationId = "com.aistudio.soulmindx.krvztp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        if (hasNdk) {
+            ndk {
+                // Every ABI BoringSSL is packaged for; the pairing client reports
+                // itself unavailable on any ABI that ships without it.
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+            }
+        }
+    }
+
+    if (hasNdk) {
+        externalNativeBuild {
+            cmake {
+                path = file("src/main/cpp/CMakeLists.txt")
+                version = "3.22.1"
+            }
+        }
     }
 
     signingConfigs {
@@ -53,6 +88,8 @@ android {
         compose = true
         buildConfig = true
         aidl = true
+        // BoringSSL ships as a prefab package for the pairing crypto.
+        prefab = true
     }
 
     packaging {
@@ -103,6 +140,7 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.85")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.85")
     implementation("org.conscrypt:conscrypt-android:2.8.0")
+    implementation("io.github.vvb2060.ndk:boringssl:20250114")
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
     debugImplementation(libs.androidx.compose.ui.tooling)

@@ -34,13 +34,16 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -48,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.ui.screens.AppLockScreen
@@ -100,6 +105,16 @@ class MainActivity : ComponentActivity() {
 private fun SoulMindXRoot(container: AppContainer) {
     val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
     var unlocked by remember { mutableStateOf(!lockSettings.appLockEnabled) }
+    // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val lockEnabled by rememberUpdatedState(lockSettings.appLockEnabled)
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && lockEnabled) unlocked = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     if (!unlocked) {
         AppLockScreen(onUnlocked = { unlocked = true })
         return

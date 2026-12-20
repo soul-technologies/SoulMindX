@@ -27,6 +27,11 @@ jobs:
       - name: Set up Gradle (caching)
         uses: gradle/actions/setup-gradle@v6
 
+      # The wireless debugging pairing is JNI; without the pinned NDK the app module
+      # refuses to configure at all.
+      - name: Install pinned NDK
+        run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
+
       - name: Build the debug app and its test APK
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
 

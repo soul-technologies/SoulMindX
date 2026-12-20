@@ -19,9 +19,11 @@ import com.soultechnologies.soulmindx.core.ThemePalette
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
@@ -54,7 +56,7 @@ class SettingsRepository(private val context: Context) {
         val APP_LOCK = booleanPreferencesKey("app_lock")
     }
 
-    val settings: StateFlow<AppSettings> = context.soulMindXDataStore.data
+    private val stored: Flow<AppSettings> = context.soulMindXDataStore.data
         .catch { err ->
             if (err is IOException) {
                 AppLogger.warn("SettingsRepository", "IOException reading DataStore, falling back to defaults", err)
@@ -90,11 +92,19 @@ class SettingsRepository(private val context: Context) {
                 appLockEnabled = prefs[Keys.APP_LOCK] ?: false
             )
         }
-        .stateIn(
-            scope = scope,
-            started = SharingStarted.Eagerly,
-            initialValue = AppSettings()
-        )
+
+    /** The settings the user actually saved, read from DataStore rather than the cached default. */
+    val settings: StateFlow<AppSettings> = stored.stateIn(
+        scope = scope,
+        started = SharingStarted.Eagerly,
+        initialValue = AppSettings()
+    )
+
+    /**
+     * A background worker starts with nothing cached, so the reactive flow would hand it the
+     * default value first. This reads the stored settings instead.
+     */
+    suspend fun current(): AppSettings = stored.first()
 
     suspend fun updateThemeMode(mode: ThemeMode) = edit { it[Keys.THEME_MODE] = mode.name }
     suspend fun updatePalette(palette: ThemePalette) = edit { it[Keys.PALETTE] = palette.name }

@@ -8,6 +8,8 @@ import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
 import com.soultechnologies.soulmindx.core.AppLogger
+import com.soultechnologies.soulmindx.integrations.adb.WirelessAdb
+import com.soultechnologies.soulmindx.integrations.adb.WirelessAdbState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,14 +18,13 @@ import kotlinx.coroutines.withContext
 import rikka.shizuku.Shizuku
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.net.InetSocketAddress
-import java.net.Socket
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 
 enum class ShellBackend(val label: String, val description: String) {
     APP_SHELL("App Shell", "Unprivileged sandbox shell inside your active workspace."),
     SHIZUKU("Shizuku", "ADB/System-level shell via Shizuku UserService binder."),
+    ADB("Wireless ADB", "The device's own adbd over wireless debugging: pair with the six-digit code, then run as the shell user (uid 2000)."),
     ROOT("Root (su)", "Superuser shell via device su binary (if rooted).")
 }
 
@@ -48,7 +49,6 @@ data class DeviceEnvironmentStatus(
     val wirelessDebuggingEnabled: Boolean = false,
     val androidVersion: String = "Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
     val deviceAbi: String = Build.SUPPORTED_ABIS.firstOrNull().orEmpty(),
-    val adbProbeResult: String? = null
 )
 
 /**
@@ -56,6 +56,26 @@ data class DeviceEnvironmentStatus(
  */
 class DeviceShellManager(private val context: Context) {
     private val shizukuPackage = "moe.shizuku.privileged.api"
+
+    /** Null below Android 11, where wireless debugging pairing does not exist. */
+    private val wirelessAdbInstance: WirelessAdb? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) WirelessAdb(context) else null
+
+    /** What the Wireless ADB card shows: pairing state, connection state and the shell identity. */
+    val wirelessAdbState: StateFlow<WirelessAdbState> =
+        wirelessAdbInstance?.state ?: MutableStateFlow(WirelessAdbState(message = "Wireless debugging needs Android 11 or newer.")).asStateFlow()
+
+    suspend fun pairWirelessAdb(code: String, pairingPort: Int?): Result<String> =
+        wirelessAdbInstance?.pair(code, pairingPort)
+            ?: Result.failure(IllegalStateException("Wireless debugging needs Android 11 or newer."))
+
+    suspend fun connectWirelessAdb(connectPort: Int?): Result<String> =
+        wirelessAdbInstance?.connect(connectPort)
+            ?: Result.failure(IllegalStateException("Wireless debugging needs Android 11 or newer."))
+
+    fun forgetWirelessAdb() {
+        wirelessAdbInstance?.forget()
+    }
     private val requestCode = 4410
     private var historySeq = 1L
     private var boundService: IShizukuShellService? = null
@@ -174,23 +194,6 @@ class DeviceShellManager(private val context: Context) {
         }
     }
 
-    suspend fun probeWirelessAdbEndpoint(host: String, port: Int): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
-            val cleanHost = host.trim().ifBlank { "127.0.0.1" }
-            require(port in 1..65535) { "Port must be between 1 and 65535" }
-            val started = System.currentTimeMillis()
-            Socket().use { socket ->
-                socket.connect(InetSocketAddress(cleanHost, port), 3500)
-            }
-            val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
-            val msg = "Reachable: $cleanHost:$port (${elapsed} ms)"
-            _status.value = _status.value.copy(adbProbeResult = msg)
-            msg
-        }.onFailure { err ->
-            _status.value = _status.value.copy(adbProbeResult = "Unreachable: ${err.message ?: "connection refused"}")
-        }
-    }
-
     suspend fun execute(
         backend: ShellBackend,
         command: String,
@@ -210,6 +213,8 @@ class DeviceShellManager(private val context: Context) {
                 }
             }
             ShellBackend.SHIZUKU -> executeViaShizuku(trimmed, timeoutSeconds)
+            ShellBackend.ADB -> wirelessAdbInstance?.let { adb -> adb.shell(trimmed) }
+                ?: (1 to "Wireless debugging needs Android 11 or newer.")
         }
         val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
         val record = ShellCommandRecord(

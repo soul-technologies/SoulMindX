@@ -7,10 +7,10 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 GEMINI_CALL = {"candidates": [{"content": {"parts": [{"functionCall": {"name": "write_file", "args": {"path": "proof.txt", "content": "hello from the loop"}}}]}}]}
 GEMINI_ANSWER = {"candidates": [{"content": {"parts": [{"text": "done"}]}}]}
 OPENAI_CALL = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "call_1", "function": {"name": "write_file", "arguments": json.dumps({"path": "proof.txt", "content": "hello from the loop"})}}]}}]}
-OPENAI_ANSWER = {"choices": [{"delta": {"content": "proof-word"}}]}
+OPENAI_ANSWER = {"choices": [{"delta": {"content": "done"}}]}
 ANTHROPIC_CALL = {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": "toolu_1", "name": "write_file"}}
 ANTHROPIC_ARGS = {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": json.dumps({"path": "proof.txt", "content": "hello from the loop"})}}
-ANTHROPIC_ANSWER = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "proof-word"}}
+ANTHROPIC_ANSWER = {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": "done"}}
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"

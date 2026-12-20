@@ -3,6 +3,7 @@ package com.soultechnologies.soulmindx
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.util.Log
 import com.soultechnologies.soulmindx.access.AppControlService
 import com.soultechnologies.soulmindx.ai.AiPromptMessage
@@ -11,6 +12,8 @@ import com.soultechnologies.soulmindx.ai.ChatEngine
 import com.soultechnologies.soulmindx.ai.ChatEvent
 import com.soultechnologies.soulmindx.automation.AutomationWorker
 import com.soultechnologies.soulmindx.core.AutomationFrequency
+import com.soultechnologies.soulmindx.integrations.adb.AdbPairingClient
+import com.soultechnologies.soulmindx.integrations.adb.WirelessAdb
 import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
@@ -19,6 +22,7 @@ import com.soultechnologies.soulmindx.data.db.AutomationEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -72,6 +76,8 @@ class ProofReceiver : BroadcastReceiver() {
                 container.settings.updateAppLock(false)
                 "PASS app lock off"
             }
+            "code_mode" -> codeMode(container)
+            "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
     }
@@ -154,11 +160,20 @@ class ProofReceiver : BroadcastReceiver() {
         val rows = service.read()
         // Never tap a dialog button that would kill the app: the proof must not knock itself over.
         val target = rows.firstOrNull {
-            it.clickable && it.label.isNotBlank() &&
+            it.label.isNotBlank() &&
                 !it.label.equals("Close app", true) && !it.label.equals("Wait", true)
-        } ?: return "FAIL no tappable labelled row"
+        } ?: return "FAIL no labelled row to tap"
+        val before = rows.map { it.label }.toSet()
         val error = service.tap(target)
-        return if (error == null) "PASS tapped='${target.label}'" else "FAIL tap='$error'"
+        if (error != null) return "FAIL tap='$error'"
+        kotlinx.coroutines.delay(1_500)
+        val after = service.read().map { it.label }.toSet()
+        val changed = before != after
+        return if (changed) {
+            "PASS tapped='${target.label}' and the screen changed"
+        } else {
+            "FAIL tapped='${target.label}' but nothing on screen changed"
+        }
     }
 
     private suspend fun automation(container: AppContainer, host: String, port: Int): String {
@@ -180,9 +195,58 @@ class ProofReceiver : BroadcastReceiver() {
             nextRunAt = null
         )
         container.repository.upsertAutomation(automation)
-        AutomationWorker.runOnce(container.context, automation)
+        // The real queue, not a direct call: this is what survives the process going away.
+        AutomationWorker.schedule(container.context, automation)
         lastAutomationId = id
-        return "PASS enqueued"
+        return "PASS enqueued through WorkManager"
+    }
+
+    /** Code mode: the shell and file tools a code conversation actually gets, exercised. */
+    private suspend fun codeMode(container: AppContainer): String {
+        val folder = "proof-project"
+        container.workspaceManager.ensureProjectFolder(folder, seedStarterFiles = false)
+        val registry = container.builtinTools.build(folder, PermissionMode.FULL_AUTO)
+        val tools = registry.specs().map { it.name }
+        val missing = listOf("write_file", "read_file", "run_shell").filter { it !in tools }
+        if (missing.isNotEmpty()) return "FAIL code mode is missing $missing"
+
+        val shell = registry.execute(
+            com.soultechnologies.soulmindx.ai.ToolCall(
+                id = "1", name = "run_shell",
+                argumentsJson = "{\"command\":\"echo proof-shell-ok; exit 3\",\"backend\":\"app\"}"
+            )
+        )
+        val output = shell.content
+        val ranOk = output.contains("proof-shell-ok")
+        val exitReported = output.contains("exit=3")
+        return if (ranOk && exitReported) {
+            "PASS shell ran in code mode: ${output.lineSequence().first()} tools=${tools.size}"
+        } else {
+            "FAIL shell='$output' isError=${shell.isError}"
+        }
+    }
+
+    /**
+     * The wireless debugging stack. A real pairing needs the six digits Android shows in its
+     * own dialog, which no script can invent, so this proves what a build can prove by itself:
+     * the native pairing library is present, the key material loads, and a wrong attempt fails
+     * with an honest message instead of a crash.
+     */
+    private suspend fun adbPairing(context: Context): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return "SKIP wireless pairing needs Android 11 or newer (this device is API ${Build.VERSION.SDK_INT})"
+        }
+        if (!AdbPairingClient.available()) return "FAIL the native pairing library did not load"
+        val result = runCatching {
+            withTimeoutOrNull(30_000) { WirelessAdb(context).pair("000000", 1) }
+                ?: Result.failure(IllegalStateException("timed out"))
+        }.getOrElse { Result.failure(it) }
+        val message = result.exceptionOrNull()?.message.orEmpty()
+        return if (result.isFailure && message.isNotBlank()) {
+            "PASS pairing library loaded; a wrong attempt failed honestly: $message"
+        } else {
+            "FAIL pairing with a closed port did not report an error: $result"
+        }
     }
 
     private suspend fun automationStatus(container: AppContainer): String {

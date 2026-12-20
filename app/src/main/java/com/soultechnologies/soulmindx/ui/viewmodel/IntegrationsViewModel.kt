@@ -353,14 +353,25 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     fun requestShizukuPermission() = container.deviceShell.requestShizukuPermission()
     fun bindShizukuService() = container.deviceShell.bindShizukuService()
 
-    fun probeWirelessAdb(host: String, portRaw: String) = viewModelScope.launch {
-        val port = portRaw.trim().toIntOrNull() ?: 5555
-        _busyLabel.value = "Probing $host:$port…"
-        container.deviceShell.probeWirelessAdbEndpoint(host, port)
+    val wirelessAdbState = container.deviceShell.wirelessAdbState
+
+    fun pairWirelessAdb(code: String, pairingPortRaw: String) = viewModelScope.launch {
+        _busyLabel.value = "Pairing with wireless debugging…"
+        container.deviceShell.pairWirelessAdb(code, pairingPortRaw.trim().toIntOrNull())
             .onSuccess { _snackbar.tryEmit(it) }
-            .onFailure { _snackbar.tryEmit("ADB probe failed: ${it.message}") }
+            .onFailure { _snackbar.tryEmit(it.message ?: "Pairing failed") }
         _busyLabel.value = null
     }
+
+    fun connectWirelessAdb(connectPortRaw: String) = viewModelScope.launch {
+        _busyLabel.value = "Connecting to adbd…"
+        container.deviceShell.connectWirelessAdb(connectPortRaw.trim().toIntOrNull())
+            .onSuccess { _snackbar.tryEmit(it) }
+            .onFailure { _snackbar.tryEmit(it.message ?: "Connect failed") }
+        _busyLabel.value = null
+    }
+
+    fun forgetWirelessAdb() = container.deviceShell.forgetWirelessAdb()
 
     fun executeShellCommand(backend: ShellBackend, command: String) = viewModelScope.launch {
         if (command.isBlank()) return@launch

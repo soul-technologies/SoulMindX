@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
@@ -50,13 +51,15 @@ import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
 @Composable
 fun DeviceShellTab(viewModel: IntegrationsViewModel) {
     val status by viewModel.deviceStatus.collectAsStateWithLifecycle()
+    val adb by viewModel.wirelessAdbState.collectAsStateWithLifecycle()
     val history by viewModel.shellHistory.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     var selectedBackend by remember { mutableStateOf(ShellBackend.APP_SHELL) }
     var command by remember { mutableStateOf("id && uname -a") }
-    var adbHost by remember { mutableStateOf("127.0.0.1") }
-    var adbPort by remember { mutableStateOf("5555") }
+    var pairingCode by remember { mutableStateOf("") }
+    var pairingPort by remember { mutableStateOf("") }
+    var connectPort by remember { mutableStateOf("") }
     var pendingConfirm by remember { mutableStateOf<Pair<ShellBackend, String>?>(null) }
 
     LazyColumn(
@@ -90,6 +93,15 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         color = if (status.shizukuServiceBound) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
+                        if (status.shizukuServiceBound) {
+                            "Shizuku is bound: the Shizuku backend below runs commands through it."
+                        } else {
+                            "Shizuku needs its own app: install Shizuku from the Play Store, start it through Wireless debugging (Android 11+) or root, then tap Request permission and Bind service. Until then the Shizuku backend refuses instead of pretending."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
                         "Root (su): ${status.rootBinaryPath ?: "Not detected"}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (status.rootBinaryPath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -119,19 +131,81 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Wireless ADB Endpoint Probe", style = MaterialTheme.typography.titleSmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(adbHost, { adbHost = it }, label = { Text("Host") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(adbPort, { adbPort = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.width(96.dp))
-                    }
-                    OutlinedButton(onClick = { viewModel.probeWirelessAdb(adbHost, adbPort) }, modifier = Modifier.fillMaxWidth()) {
-                        Text("Check TCP Reachability")
-                    }
-                    status.adbProbeResult?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Devices, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Wireless debugging (on-device ADB)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(
+                            when {
+                                adb.connected -> "Connected (uid ${adb.uid ?: "?"})"
+                                adb.paired -> "Paired"
+                                else -> "Not paired"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (adb.connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Text(
-                        "Tip: For wireless ADB shell commands on-device, pair Shizuku with Android Wireless Debugging and use the Shizuku backend below.",
+                        if (status.wirelessDebuggingEnabled) {
+                            "Wireless debugging is on. Open Developer options > Wireless debugging to read the pairing code."
+                        } else {
+                            "Turn on Developer options > Wireless debugging first. This pairs with the phone's own adbd: no PC, no root."
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            pairingCode,
+                            { pairingCode = it.filter(Char::isDigit).take(6) },
+                            label = { Text("Pairing code") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedTextField(
+                            pairingPort,
+                            { pairingPort = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Port (opt.)") },
+                            singleLine = true,
+                            modifier = Modifier.width(110.dp)
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.pairWirelessAdb(pairingCode, pairingPort) },
+                        enabled = pairingCode.length == 6,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Pair with the code Android shows")
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            connectPort,
+                            { connectPort = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Connect port (opt.)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(onClick = { viewModel.connectWirelessAdb(connectPort) }, enabled = adb.paired) {
+                            Text("Connect")
+                        }
+                    }
+                    adb.message?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { viewModel.forgetWirelessAdb() }, enabled = adb.paired) {
+                            Text("Forget pairing")
+                        }
+                        TextButton(onClick = {
+                            runCatching {
+                                context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+                            }
+                        }) {
+                            Text("Open Developer options")
+                        }
+                    }
+                    Text(
+                        "Once connected, the Wireless ADB backend below runs commands through the phone's own adbd as the shell user.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

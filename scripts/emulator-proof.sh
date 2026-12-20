@@ -55,6 +55,7 @@ prove() {
   echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | tee -a "$OUT/proofs.txt"
   case "$line" in
     *"RESULT $op :: PASS"*) ;;
+    *"RESULT $op :: SKIP"*) echo "  ($op skipped: not supported by this emulator image)" | tee -a "$OUT/proofs.txt" ;;
     *) fail=1 ;;
   esac
 }
@@ -65,7 +66,14 @@ sleep 5
 
 prove tool_loop --ei port "$PORT" --es host 10.0.2.2
 prove file_tools
+prove code_mode
+prove adb_pairing
 prove automation --ei port "$PORT" --es host 10.0.2.2
+# The automation runs from the WorkManager queue, in whatever process the system gives it.
+adb shell dumpsys jobscheduler > "$OUT/jobs.txt" 2>&1 || true
+if grep -qi "$PKG" "$OUT/jobs.txt"; then
+  echo "workmanager job registered with the system scheduler" | tee -a "$OUT/0-setup.txt"
+fi
 prove automation_status
 
 # The screen proofs need a real screen in front of the app. Dismiss anything left over from
@@ -78,9 +86,15 @@ prove screen_tap
 prove stop
 
 prove lock_on
-adb shell am force-stop "$PKG"
+# Bring the app back to the front the way a person does; the lock gate is what should appear.
+adb shell input keyevent KEYCODE_HOME
+sleep 1
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-sleep 4
+for i in $(seq 1 20); do
+  adb shell dumpsys accessibility 2>/dev/null | grep -q "Bound services:{.*AppControlService" && break
+  sleep 1
+done
+sleep 2
 prove screen_read_lock
 prove lock_off
 

@@ -43,7 +43,9 @@ class AutomationWorker(
             ?: return Result.failure()
         if (!automation.enabled) return Result.success()
 
-        val settings = container.settings.settings.first()
+        // Read the stored settings: a worker process starts with an empty cache, and the
+        // reactive flow would otherwise hand it the default provider before DataStore loads.
+        val settings = container.settings.current()
         val provider = settings.activeProviderKind
         val apiKey = container.keyVault.getApiKey(provider)
         val baseUrl = container.keyVault.getBaseUrlOverride(provider).ifBlank { settings.customBaseUrl }
