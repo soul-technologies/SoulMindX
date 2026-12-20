@@ -1,0 +1,238 @@
+package com.soultechnologies.soulmindx.voice
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.data.KeyVault
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
+import java.util.Base64
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+/** The two voices he chose: the online Gemini voice, and the phone's own. */
+enum class SpeechVoice(val key: String, val label: String, val arabic: String) {
+    GEMINI("gemini", "Gemini · Aoede", "جيميني · أويدي"),
+    PHONE("phone", "This phone's voice", "صوت الموبايل"),
+    ;
+
+    companion object {
+        fun from(key: String?): SpeechVoice = entries.firstOrNull { it.key == key } ?: GEMINI
+    }
+}
+
+/**
+ * Speaking: two paths, one interface.
+ *
+ * [SpeechVoice.GEMINI] asks Gemini's TTS model for a WAV and plays it, so it needs the network
+ * and the Gemini key he already configured. [SpeechVoice.PHONE] uses Android's own engine with
+ * an Egyptian Arabic locale, so it works offline and costs nothing, and sounds like the phone.
+ *
+ * When the online path cannot run - no key, no network, an error from the service - the phone
+ * voice speaks instead and [lastNote] says why, rather than the button doing nothing.
+ */
+class SpeechEngine(private val context: Context, private val keyVault: KeyVault) {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(20, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val json = Json { ignoreUnknownKeys = true }
+    private val preferences = context.getSharedPreferences("speech", Context.MODE_PRIVATE)
+
+    @Volatile
+    var lastNote: String = ""
+        private set
+
+    @Volatile
+    private var player: MediaPlayer? = null
+
+    private var system: TextToSpeech? = null
+    private var systemReady = false
+    private var pendingSystem: Pair<String, ((Boolean) -> Unit)?>? = null
+
+    var voice: SpeechVoice
+        get() = SpeechVoice.from(preferences.getString("voice", SpeechVoice.GEMINI.key))
+        set(value) {
+            preferences.edit().putString("voice", value.key).apply()
+        }
+
+    /** Speak [text] with [voice], reporting when it finishes. */
+    fun speak(text: String, voice: SpeechVoice = this.voice, onDone: ((Boolean) -> Unit)? = null) {
+        val clean = text.trim()
+        if (clean.isEmpty()) {
+            onDone?.invoke(false)
+            return
+        }
+        stop()
+        when (voice) {
+            SpeechVoice.GEMINI -> speakOnline(clean, onDone)
+            SpeechVoice.PHONE -> speakWithPhone(clean, onDone)
+        }
+    }
+
+    /** A short sample in the voice he picked, for the picker. */
+    fun sample(voice: SpeechVoice) {
+        speak(
+            "أهلاً يا أحمد، ده صوتي الجديد. جرب كده وقولي رأيك.",
+            voice,
+        )
+    }
+
+    fun stop() {
+        runCatching { player?.stop(); player?.release() }
+        player = null
+        runCatching { system?.stop() }
+    }
+
+    fun release() {
+        stop()
+        runCatching { system?.shutdown() }
+        system = null
+        systemReady = false
+    }
+
+    private fun speakOnline(text: String, onDone: ((Boolean) -> Unit)?) {
+        val key = keyVault.getApiKey(ProviderKind.GEMINI)
+        if (key.isBlank()) {
+            lastNote = "No Gemini key, so the phone's voice spoke instead."
+            speakWithPhone(text, onDone)
+            return
+        }
+        Thread {
+            val audio = runCatching { requestSpeech(text, key) }.getOrElse { error ->
+                lastNote = "Gemini TTS failed (${error.message}). The phone's voice spoke instead."
+                null
+            }
+            if (audio == null) {
+                speakWithPhone(text, onDone)
+                return@Thread
+            }
+            val file = File(context.cacheDir, "speech").apply { mkdirs() }
+                .resolve("reply-" + System.currentTimeMillis() + ".wav")
+            runCatching { file.writeBytes(audio) }.onFailure {
+                lastNote = "Could not keep the spoken reply: ${it.message}"
+                speakWithPhone(text, onDone)
+                return@Thread
+            }
+            lastNote = ""
+            play(file, onDone)
+        }.start()
+    }
+
+    private fun play(file: File, onDone: ((Boolean) -> Unit)?) {
+        runCatching {
+            player?.release()
+            player = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                setOnCompletionListener {
+                    onDone?.invoke(true)
+                    file.delete()
+                }
+                setOnErrorListener { _, _, _ ->
+                    onDone?.invoke(false)
+                    file.delete()
+                    true
+                }
+                prepare()
+                start()
+            }
+        }.onFailure {
+            lastNote = "Could not play the spoken reply: ${it.message}"
+            onDone?.invoke(false)
+        }
+    }
+
+    private fun requestSpeech(text: String, key: String): ByteArray {
+        val body = buildJsonObject {
+            putJsonArray("contents") {
+                add(buildJsonObject {
+                    putJsonArray("parts") { add(buildJsonObject { put("text", text) }) }
+                })
+            }
+            putJsonObject("generationConfig") {
+                putJsonArray("responseModalities") { add("AUDIO") }
+                putJsonObject("speechConfig") {
+                    putJsonObject("voiceConfig") {
+                        putJsonObject("prebuiltVoiceConfig") { put("voiceName", "Aoede") }
+                    }
+                }
+            }
+        }.toString()
+        val request = Request.Builder()
+            .url("https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent")
+            .header("x-goog-api-key", key)
+            .post(body.toRequestBody("application/json".toMediaType()))
+            .build()
+        client.newCall(request).execute().use { response ->
+            val payload = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error("HTTP ${response.code}")
+            val root = json.parseToJsonElement(payload).jsonObject
+            val parts = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
+                ?.get("content")?.jsonObject?.get("parts")?.jsonArray
+                ?: error("no audio in the answer")
+            val data = parts.firstNotNullOfOrNull { part ->
+                part.jsonObject["inlineData"]?.jsonObject?.get("data")?.jsonPrimitive?.content
+            } ?: error("no audio in the answer")
+            return Base64.getDecoder().decode(data)
+        }
+    }
+
+    private fun speakWithPhone(text: String, onDone: ((Boolean) -> Unit)?) {
+        val engine = system ?: TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                systemReady = true
+                val arabic = Locale.forLanguageTag("ar-EG")
+                val result = system?.setLanguage(arabic)
+                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    system?.setLanguage(Locale("ar"))
+                }
+                pendingSystem?.let { (queued, callback) ->
+                    pendingSystem = null
+                    system?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
+                    callback?.invoke(true)
+                }
+            } else {
+                lastNote = "This phone has no usable text-to-speech engine."
+                pendingSystem?.let { (_, callback) ->
+                    pendingSystem = null
+                    callback?.invoke(false)
+                }
+            }
+        }.also { created ->
+            system = created
+            created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) = Unit
+                override fun onError(utteranceId: String?) = Unit
+            })
+        }
+        if (!systemReady) {
+            pendingSystem = text to onDone
+            return
+        }
+        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
+        onDone?.invoke(true)
+    }
+
+    private companion object {
+        const val MODEL = "gemini-3.8-flash-tts"
+    }
+}
