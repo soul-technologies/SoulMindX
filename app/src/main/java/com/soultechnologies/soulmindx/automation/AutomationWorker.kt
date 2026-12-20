@@ -19,6 +19,7 @@ import com.soultechnologies.soulmindx.ai.AiRequestConfig
 import com.soultechnologies.soulmindx.ai.ChatEvent
 import com.soultechnologies.soulmindx.core.AutomationFrequency
 import com.soultechnologies.soulmindx.core.ConversationKind
+import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.data.db.AutomationEntity
 import kotlinx.coroutines.flow.first
@@ -104,7 +105,7 @@ class AutomationWorker(
                 sessionId = session.id,
                 role = MessageRole.ASSISTANT,
                 text = answer.ifBlank { "(Automation produced no text.)" },
-                modelUsed = model,
+                modelUsed = provider.badge(model),
                 tools = tools,
                 isError = failure != null
             )

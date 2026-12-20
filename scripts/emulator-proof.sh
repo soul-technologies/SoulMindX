@@ -67,6 +67,7 @@ sleep 5
 prove tool_loop --ei port "$PORT" --es host 10.0.2.2
 prove file_tools
 prove code_mode
+prove engine_badge
 prove adb_pairing
 prove automation --ei port "$PORT" --es host 10.0.2.2
 # The automation runs from the WorkManager queue, in whatever process the system gives it.

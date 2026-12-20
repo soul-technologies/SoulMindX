@@ -87,6 +87,7 @@ class ProofReceiver : BroadcastReceiver() {
                 "PASS app lock off"
             }
             "code_mode" -> codeMode(container)
+            "engine_badge" -> engineBadge()
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -234,6 +235,21 @@ class ProofReceiver : BroadcastReceiver() {
         } else {
             "FAIL shell='$output' isError=${shell.isError}"
         }
+    }
+
+    /** The line under every reply: which engine answered, built by the function the UI renders. */
+    private fun engineBadge(): String {
+        val expected = mapOf(
+            ProviderKind.GEMINI to "Google Gemini",
+            ProviderKind.OPENAI_COMPAT to "OpenAI / Compatible",
+            ProviderKind.ANTHROPIC to "Anthropic Claude",
+        )
+        val rendered = expected.map { (kind, name) ->
+            val text = kind.badge("proof-model")
+            if (text != "$name · proof-model") return "FAIL ${kind.name} rendered '$text'"
+            text
+        }
+        return "PASS " + rendered.joinToString(" | ")
     }
 
     /**

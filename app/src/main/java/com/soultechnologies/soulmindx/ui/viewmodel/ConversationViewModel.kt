@@ -13,6 +13,7 @@ import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.core.ToolActivity
 import com.soultechnologies.soulmindx.data.db.ChatAgentEntity
 import com.soultechnologies.soulmindx.data.db.MessageEntity
@@ -191,7 +192,7 @@ class ConversationViewModel(
 
             if (provider.requiresApiKey && apiKey.isBlank()) {
                 val hint = "No API key is configured for ${provider.displayName}. Open Settings → Providers to add your key or switch to a Local / Ollama endpoint."
-                repo.addMessage(sessionId, MessageRole.ASSISTANT, hint, isError = true, modelUsed = model)
+                repo.addMessage(sessionId, MessageRole.ASSISTANT, hint, isError = true, modelUsed = provider.badge(model))
                 return@launch
             }
 
@@ -276,7 +277,7 @@ class ConversationViewModel(
                             thinking = accumulatedThinking.toString(),
                             thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
                             latencyMs = System.currentTimeMillis() - startedAt,
-                            modelUsed = model,
+                            modelUsed = provider.badge(model),
                             tools = toolActivities.toList()
                         )
                     }
@@ -286,7 +287,7 @@ class ConversationViewModel(
                             sessionId = sessionId,
                             role = MessageRole.ASSISTANT,
                             text = event.message,
-                            modelUsed = model,
+                            modelUsed = provider.badge(model),
                             isError = true,
                             tools = toolActivities.toList()
                         )

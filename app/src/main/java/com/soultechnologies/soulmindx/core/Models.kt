@@ -150,3 +150,10 @@ data class ProviderStatus(
     val hasKey: Boolean,
     val isActive: Boolean
 )
+
+/**
+ * What the reply card says about the engine that answered: the provider by name, then the
+ * model, so a reply can never look like it came from an engine it did not come from.
+ */
+fun ProviderKind.badge(model: String): String =
+    if (model.isBlank()) displayName else "$displayName · $model"

@@ -65,6 +65,14 @@ jobs:
           "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
           grep -q "CN=SoulMind" certs.txt || { echo "APK is not signed with the SoulMind key"; exit 1; }
 
+      - name: Check the APK carries the wireless pairing library
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -E "lib/.*/libharness_adb\.so" || {
+            echo "The APK has no libharness_adb.so: wireless pairing would report itself unavailable."
+            exit 1
+          }
+
       - name: Upload the APK
         uses: actions/upload-artifact@v7
         with:
