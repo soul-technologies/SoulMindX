@@ -233,6 +233,7 @@ class ConversationViewModel(
                             elapsedMs = System.currentTimeMillis() - startedAt
                         )
                     }
+                    is AiStreamEvent.ToolCallsRequested -> Unit
                     is AiStreamEvent.Thinking -> {
                         accumulatedThinking.append(event.text)
                         _streamState.value = _streamState.value.copy(

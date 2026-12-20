@@ -18,6 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,9 +27,19 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.net.URLEncoder
 
+/**
+ * One turn of the conversation sent to a provider.
+ *
+ * - USER / SYSTEM: plain text.
+ * - ASSISTANT with [toolCalls] non-empty: the model asked to run tools (and may also have text).
+ * - TOOL: the result of [toolName] for [toolCallId], fed back so the model can continue.
+ */
 data class AiPromptMessage(
     val role: MessageRole,
-    val content: String
+    val content: String,
+    val toolCalls: List<ToolCall> = emptyList(),
+    val toolCallId: String? = null,
+    val toolName: String? = null
 )
 
 data class AiRequestConfig(
@@ -37,19 +48,29 @@ data class AiRequestConfig(
     val model: String,
     val apiKey: String,
     val systemPrompt: String,
-    val messages: List<AiPromptMessage>
+    val messages: List<AiPromptMessage>,
+    val tools: List<ToolSpec> = emptyList()
 )
 
 sealed class AiStreamEvent {
     data class Delta(val text: String) : AiStreamEvent()
     data class Thinking(val text: String) : AiStreamEvent()
-    data class Completed(val fullText: String, val fullThinking: String, val latencyMs: Long) : AiStreamEvent()
+    data class ToolCallsRequested(val calls: List<ToolCall>) : AiStreamEvent()
+    data class Completed(
+        val fullText: String,
+        val fullThinking: String,
+        val latencyMs: Long,
+        val toolCalls: List<ToolCall> = emptyList()
+    ) : AiStreamEvent()
     data class Failed(val message: String) : AiStreamEvent()
 }
 
 /**
- * Multi-provider streaming client built on a single shared OkHttpClient pool
- * (fixing the duplicate OkHttpClient allocation found during the audit).
+ * Multi-provider streaming client built on a single shared OkHttpClient pool.
+ *
+ * Handles text streaming, thinking channels and native tool/function calling for
+ * Gemini, OpenAI-compatible endpoints and Anthropic. Tool calls are parsed from the
+ * same SSE stream as the text, in each provider's own wire format.
  */
 class AiProviderClient(
     private val sharedHttpClient: OkHttpClient
@@ -81,6 +102,7 @@ class AiProviderClient(
 
         val textBuffer = StringBuilder()
         val thinkingBuffer = StringBuilder()
+        val toolAccumulator = ToolCallAccumulator()
 
         try {
             sharedHttpClient.newCall(request).execute().use { response ->
@@ -112,11 +134,21 @@ class AiProviderClient(
                             textBuffer.append(parsed.text)
                             emit(AiStreamEvent.Delta(parsed.text))
                         }
+                        if (parsed.toolDeltas.isNotEmpty()) {
+                            toolAccumulator.apply(parsed.toolDeltas)
+                        }
+                        if (parsed.blockFinished) {
+                            toolAccumulator.finishOpenBlocks()
+                        }
                     }
                 }
             }
             val elapsed = (System.currentTimeMillis() - started).coerceAtLeast(1L)
-            emit(AiStreamEvent.Completed(textBuffer.toString(), thinkingBuffer.toString(), elapsed))
+            val calls = toolAccumulator.build()
+            if (calls.isNotEmpty()) {
+                emit(AiStreamEvent.ToolCallsRequested(calls))
+            }
+            emit(AiStreamEvent.Completed(textBuffer.toString(), thinkingBuffer.toString(), elapsed, calls))
         } catch (err: Exception) {
             AppLogger.error("AiProviderClient", "Streaming error from ${config.kind.displayName}", err)
             emit(AiStreamEvent.Failed(err.message ?: "Network error while contacting provider."))
@@ -159,14 +191,53 @@ class AiProviderClient(
             }
         }
 
+    // ------------------------------------------------------------------ requests
+
+    private fun geminiToolsArray(tools: List<ToolSpec>): JsonArray = buildJsonArray {
+        add(buildJsonObject {
+            put("functionDeclarations", buildJsonArray {
+                tools.forEach { spec ->
+                    add(buildJsonObject {
+                        put("name", JsonPrimitive(spec.name))
+                        put("description", JsonPrimitive(spec.description))
+                        put("parameters", json.parseToJsonElement(spec.parametersJson))
+                    })
+                }
+            })
+        })
+    }
+
+    private fun geminiParts(msg: AiPromptMessage): JsonArray = buildJsonArray {
+        if (msg.role == MessageRole.TOOL) {
+            add(buildJsonObject {
+                put("functionResponse", buildJsonObject {
+                    put("name", JsonPrimitive(msg.toolName ?: "tool"))
+                    put("response", buildJsonObject {
+                        put("result", JsonPrimitive(msg.content))
+                    })
+                })
+            })
+        } else {
+            if (msg.content.isNotBlank()) {
+                add(buildJsonObject { put("text", JsonPrimitive(msg.content)) })
+            }
+            msg.toolCalls.forEach { call ->
+                add(buildJsonObject {
+                    put("functionCall", buildJsonObject {
+                        put("name", JsonPrimitive(call.name))
+                        put("args", json.parseToJsonElement(call.argumentsJson))
+                    })
+                })
+            }
+        }
+    }
+
     private fun buildGeminiRequest(baseUrl: String, model: String, config: AiRequestConfig): Request {
         val contents = buildJsonArray {
             config.messages.filter { it.role != MessageRole.SYSTEM }.forEach { msg ->
                 add(buildJsonObject {
                     put("role", JsonPrimitive(if (msg.role == MessageRole.ASSISTANT) "model" else "user"))
-                    put("parts", buildJsonArray {
-                        add(buildJsonObject { put("text", JsonPrimitive(msg.content)) })
-                    })
+                    put("parts", geminiParts(msg))
                 })
             }
         }
@@ -179,6 +250,9 @@ class AiProviderClient(
                 })
             }
             put("contents", contents)
+            if (config.tools.isNotEmpty()) {
+                put("tools", geminiToolsArray(config.tools))
+            }
         }
         val encodedKey = URLEncoder.encode(config.apiKey, "UTF-8")
         val url = "$baseUrl/models/$model:streamGenerateContent?alt=sse&key=$encodedKey"
@@ -198,17 +272,53 @@ class AiProviderClient(
                 })
             }
             config.messages.filter { it.role != MessageRole.SYSTEM }.forEach { msg ->
-                val role = if (msg.role == MessageRole.ASSISTANT) "assistant" else "user"
-                add(buildJsonObject {
-                    put("role", JsonPrimitive(role))
-                    put("content", JsonPrimitive(msg.content))
-                })
+                when {
+                    msg.role == MessageRole.TOOL -> add(buildJsonObject {
+                        put("role", JsonPrimitive("tool"))
+                        put("tool_call_id", JsonPrimitive(msg.toolCallId ?: ""))
+                        put("content", JsonPrimitive(msg.content))
+                    })
+                    msg.toolCalls.isNotEmpty() -> add(buildJsonObject {
+                        put("role", JsonPrimitive("assistant"))
+                        put("content", JsonPrimitive(msg.content))
+                        put("tool_calls", buildJsonArray {
+                            msg.toolCalls.forEach { call ->
+                                add(buildJsonObject {
+                                    put("id", JsonPrimitive(call.id))
+                                    put("type", JsonPrimitive("function"))
+                                    put("function", buildJsonObject {
+                                        put("name", JsonPrimitive(call.name))
+                                        put("arguments", JsonPrimitive(call.argumentsJson))
+                                    })
+                                })
+                            }
+                        })
+                    })
+                    else -> add(buildJsonObject {
+                        put("role", JsonPrimitive(if (msg.role == MessageRole.ASSISTANT) "assistant" else "user"))
+                        put("content", JsonPrimitive(msg.content))
+                    })
+                }
             }
         }
         val bodyObj = buildJsonObject {
             put("model", JsonPrimitive(model))
             put("stream", JsonPrimitive(true))
             put("messages", messages)
+            if (config.tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    config.tools.forEach { spec ->
+                        add(buildJsonObject {
+                            put("type", JsonPrimitive("function"))
+                            put("function", buildJsonObject {
+                                put("name", JsonPrimitive(spec.name))
+                                put("description", JsonPrimitive(spec.description))
+                                put("parameters", json.parseToJsonElement(spec.parametersJson))
+                            })
+                        })
+                    }
+                })
+            }
         }
         val builder = Request.Builder()
             .url("$baseUrl/chat/completions")
@@ -220,24 +330,59 @@ class AiProviderClient(
         return builder.build()
     }
 
+    private fun anthropicContent(msg: AiPromptMessage): JsonArray = buildJsonArray {
+        if (msg.role == MessageRole.TOOL) {
+            add(buildJsonObject {
+                put("type", JsonPrimitive("tool_result"))
+                put("tool_use_id", JsonPrimitive(msg.toolCallId ?: ""))
+                put("content", JsonPrimitive(msg.content))
+            })
+        } else {
+            if (msg.content.isNotBlank()) {
+                add(buildJsonObject {
+                    put("type", JsonPrimitive("text"))
+                    put("text", JsonPrimitive(msg.content))
+                })
+            }
+            msg.toolCalls.forEach { call ->
+                add(buildJsonObject {
+                    put("type", JsonPrimitive("tool_use"))
+                    put("id", JsonPrimitive(call.id))
+                    put("name", JsonPrimitive(call.name))
+                    put("input", json.parseToJsonElement(call.argumentsJson))
+                })
+            }
+        }
+    }
+
     private fun buildAnthropicRequest(baseUrl: String, model: String, config: AiRequestConfig): Request {
         val messages = buildJsonArray {
             config.messages.filter { it.role != MessageRole.SYSTEM }.forEach { msg ->
-                val role = if (msg.role == MessageRole.ASSISTANT) "assistant" else "user"
                 add(buildJsonObject {
-                    put("role", JsonPrimitive(role))
-                    put("content", JsonPrimitive(msg.content))
+                    put("role", JsonPrimitive(if (msg.role == MessageRole.ASSISTANT) "assistant" else "user"))
+                    put("content", anthropicContent(msg))
                 })
             }
         }
         val bodyObj = buildJsonObject {
             put("model", JsonPrimitive(model))
-            put("max_tokens", JsonPrimitive(2048))
+            put("max_tokens", JsonPrimitive(4096))
             put("stream", JsonPrimitive(true))
             if (config.systemPrompt.isNotBlank()) {
                 put("system", JsonPrimitive(config.systemPrompt))
             }
             put("messages", messages)
+            if (config.tools.isNotEmpty()) {
+                put("tools", buildJsonArray {
+                    config.tools.forEach { spec ->
+                        add(buildJsonObject {
+                            put("name", JsonPrimitive(spec.name))
+                            put("description", JsonPrimitive(spec.description))
+                            put("input_schema", json.parseToJsonElement(spec.parametersJson))
+                        })
+                    }
+                })
+            }
         }
         return Request.Builder()
             .url("$baseUrl/messages")
@@ -248,10 +393,59 @@ class AiProviderClient(
             .build()
     }
 
-    private data class Chunk(val text: String = "", val thinking: String = "")
+    // ------------------------------------------------------------------ parsing
 
-    private fun parseSseChunk(kind: ProviderKind, rawJson: String): Chunk {
-        val root = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull() ?: return Chunk()
+    /** A partial tool call seen in the stream. */
+    private data class ToolDelta(
+        val index: Int,
+        val id: String? = null,
+        val name: String? = null,
+        val argumentsChunk: String? = null,
+        val complete: Boolean = false
+    )
+
+    private data class ParsedChunk(
+        val text: String = "",
+        val thinking: String = "",
+        val toolDeltas: List<ToolDelta> = emptyList(),
+        val blockFinished: Boolean = false
+    )
+
+    /** Collects streamed tool-call fragments into complete calls. */
+    private class ToolCallAccumulator {
+        private class Builder(
+            var id: String? = null,
+            var name: String? = null,
+            val arguments: StringBuilder = StringBuilder()
+        )
+
+        private val builders = LinkedHashMap<Int, Builder>()
+        private var synthetic = 0
+
+        fun apply(deltas: List<ToolDelta>) {
+            deltas.forEach { delta ->
+                val builder = builders.getOrPut(delta.index) { Builder() }
+                delta.id?.let { if (it.isNotBlank()) builder.id = it }
+                delta.name?.let { if (it.isNotBlank()) builder.name = it }
+                delta.argumentsChunk?.let { builder.arguments.append(it) }
+            }
+        }
+
+        fun finishOpenBlocks() = Unit
+
+        fun build(): List<ToolCall> = builders.entries.mapNotNull { (index, builder) ->
+            val name = builder.name ?: return@mapNotNull null
+            val id = builder.id ?: "call_${index}_${synthetic++}"
+            ToolCall(
+                id = id,
+                name = name,
+                argumentsJson = builder.arguments.toString().ifBlank { "{}" }
+            )
+        }
+    }
+
+    private fun parseSseChunk(kind: ProviderKind, rawJson: String): ParsedChunk {
+        val root = runCatching { json.parseToJsonElement(rawJson).jsonObject }.getOrNull() ?: return ParsedChunk()
         return when (kind) {
             ProviderKind.GEMINI -> parseGeminiChunk(root)
             ProviderKind.ANTHROPIC -> parseAnthropicChunk(root)
@@ -260,38 +454,90 @@ class AiProviderClient(
         }
     }
 
-    private fun parseGeminiChunk(root: JsonObject): Chunk {
+    private fun parseGeminiChunk(root: JsonObject): ParsedChunk {
         val parts = root["candidates"]?.jsonArray?.firstOrNull()?.jsonObject
             ?.get("content")?.jsonObject
             ?.get("parts")?.jsonArray ?: JsonArray(emptyList())
         val text = StringBuilder()
         val thinking = StringBuilder()
+        val calls = mutableListOf<ToolDelta>()
+        var callIndex = 0
         parts.forEach { elem ->
             val obj = elem.jsonObject
-            val chunk = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
-            val isThought = obj["thought"]?.jsonPrimitive?.contentOrNull == "true"
-            if (isThought) thinking.append(chunk) else text.append(chunk)
+            val functionCall = obj["functionCall"]?.jsonObject
+            if (functionCall != null) {
+                val name = functionCall["name"]?.jsonPrimitive?.contentOrNull
+                val args = functionCall["args"]?.toString() ?: "{}"
+                if (!name.isNullOrBlank()) {
+                    calls += ToolDelta(index = callIndex++, name = name, argumentsChunk = args)
+                }
+            } else {
+                val chunk = obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val isThought = obj["thought"]?.jsonPrimitive?.contentOrNull == "true"
+                if (isThought) thinking.append(chunk) else text.append(chunk)
+            }
         }
-        return Chunk(text.toString(), thinking.toString())
+        return ParsedChunk(text.toString(), thinking.toString(), calls)
     }
 
-    private fun parseOpenAiChunk(root: JsonObject): Chunk {
-        val delta = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject
-            ?.get("delta")?.jsonObject ?: return Chunk()
+    private fun parseOpenAiChunk(root: JsonObject): ParsedChunk {
+        val choice = root["choices"]?.jsonArray?.firstOrNull()?.jsonObject ?: return ParsedChunk()
+        val delta = choice["delta"]?.jsonObject ?: return ParsedChunk()
         val content = delta["content"]?.jsonPrimitive?.contentOrNull.orEmpty()
         val reasoning = delta["reasoning_content"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        return Chunk(content, reasoning)
+        val calls = mutableListOf<ToolDelta>()
+        delta["tool_calls"]?.jsonArray?.forEach { elem ->
+            val obj = elem.jsonObject
+            val index = obj["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+            calls += ToolDelta(
+                index = index,
+                id = obj["id"]?.jsonPrimitive?.contentOrNull,
+                name = obj["function"]?.jsonObject?.get("name")?.jsonPrimitive?.contentOrNull,
+                argumentsChunk = obj["function"]?.jsonObject?.get("arguments")?.jsonPrimitive?.contentOrNull
+            )
+        }
+        return ParsedChunk(content, reasoning, calls)
     }
 
-    private fun parseAnthropicChunk(root: JsonObject): Chunk {
-        val type = root["type"]?.jsonPrimitive?.contentOrNull ?: return Chunk()
-        if (type != "content_block_delta") return Chunk()
-        val delta = root["delta"]?.jsonObject ?: return Chunk()
-        val deltaType = delta["type"]?.jsonPrimitive?.contentOrNull
-        return when (deltaType) {
-            "text_delta" -> Chunk(text = delta["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
-            "thinking_delta" -> Chunk(thinking = delta["thinking"]?.jsonPrimitive?.contentOrNull.orEmpty())
-            else -> Chunk()
+    private fun parseAnthropicChunk(root: JsonObject): ParsedChunk {
+        val type = root["type"]?.jsonPrimitive?.contentOrNull ?: return ParsedChunk()
+        return when (type) {
+            "content_block_start" -> {
+                val index = root["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                val block = root["content_block"]?.jsonObject
+                if (block?.get("type")?.jsonPrimitive?.contentOrNull == "tool_use") {
+                    ParsedChunk(
+                        toolDeltas = listOf(
+                            ToolDelta(
+                                index = index,
+                                id = block["id"]?.jsonPrimitive?.contentOrNull,
+                                name = block["name"]?.jsonPrimitive?.contentOrNull
+                            )
+                        )
+                    )
+                } else {
+                    ParsedChunk()
+                }
+            }
+            "content_block_delta" -> {
+                val index = root["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+                val delta = root["delta"]?.jsonObject ?: return ParsedChunk()
+                when (delta["type"]?.jsonPrimitive?.contentOrNull) {
+                    "text_delta" -> ParsedChunk(text = delta["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    "thinking_delta" -> ParsedChunk(thinking = delta["thinking"]?.jsonPrimitive?.contentOrNull.orEmpty())
+                    "input_json_delta" -> ParsedChunk(
+                        toolDeltas = listOf(
+                            ToolDelta(
+                                index = index,
+                                argumentsChunk = delta["partial_json"]?.jsonPrimitive?.contentOrNull
+                            )
+                        )
+                    )
+                    else -> ParsedChunk()
+                }
+            }
+            "content_block_stop" -> ParsedChunk(blockFinished = true)
+            else -> ParsedChunk()
         }
     }
 }

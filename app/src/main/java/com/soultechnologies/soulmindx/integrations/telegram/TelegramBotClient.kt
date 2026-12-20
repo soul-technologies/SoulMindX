@@ -342,6 +342,7 @@ class TelegramBridgeManager(
                 is AiStreamEvent.Failed -> failure = event.message
                 is AiStreamEvent.Completed -> if (replyBuffer.isEmpty()) replyBuffer.append(event.fullText)
                 is AiStreamEvent.Thinking -> Unit
+                is AiStreamEvent.ToolCallsRequested -> Unit
             }
         }
 
