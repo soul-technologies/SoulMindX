@@ -265,7 +265,13 @@ class AppControlService : AccessibilityService() {
     fun stop() {
         stoppedAt = System.currentTimeMillis()
         hideStop()
-        android.widget.Toast.makeText(this, getString(R.string.app_control_stopped), android.widget.Toast.LENGTH_SHORT).show()
+        // Stop can be called from the model loop on a background thread, and a Toast needs a
+        // looper. Post it to the main thread so the message always appears.
+        android.os.Handler(mainLooper).post {
+            runCatching {
+                android.widget.Toast.makeText(this, getString(R.string.app_control_stopped), android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun hideStop() {

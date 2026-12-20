@@ -75,7 +75,42 @@ adb shell dumpsys jobscheduler > "$OUT/jobs.txt" 2>&1 || true
 if grep -qi "$PKG" "$OUT/jobs.txt"; then
   echo "workmanager job registered with the system scheduler" | tee -a "$OUT/0-setup.txt"
 fi
-prove automation_status
+# The automation runs from the WorkManager queue. Poll it with short broadcasts: a receiver
+# that waits a minute makes Android put an ANR dialog in front of the screen proofs.
+poll_status() {
+  local op="$1" tries=0 line=""
+  while [ "$tries" -lt 24 ]; do
+    adb logcat -c
+    adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op "$op" > /dev/null 2>&1
+    local waited=0
+    line=""
+    while [ "$waited" -lt 15 ]; do
+      line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT $op ::" | tail -1)
+      [ -n "$line" ] && break
+      sleep 1
+      waited=$((waited + 1))
+    done
+    case "$line" in
+      *":: PENDING"*)
+        echo "  automation not finished yet: ${line#*:: }" | tee -a "$OUT/proofs.txt"
+        tries=$((tries + 1))
+        sleep 3
+        ;;
+      *":: PASS"*)
+        echo "$line" | tee -a "$OUT/proofs.txt"
+        return 0
+        ;;
+      *)
+        echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | tee -a "$OUT/proofs.txt"
+        return 1
+        ;;
+    esac
+  done
+  echo "RESULT $op :: FAIL still pending after $tries polls" | tee -a "$OUT/proofs.txt"
+  return 1
+}
+
+poll_status automation_status || fail=1
 
 # The screen proofs need a real screen in front of the app. Dismiss anything left over from
 # the earlier ops (an ANR dialog would otherwise be what gets tapped), then open Settings.

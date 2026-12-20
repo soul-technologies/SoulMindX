@@ -56,7 +56,9 @@ class ProofReceiver : BroadcastReceiver() {
     }
 
     private suspend fun run(context: Context, op: String, port: Int, host: String): String {
-        val container = AppContainer(context)
+        // The app process already owns one container; a second one would open the same
+        // DataStore file twice, which Android refuses.
+        val container = (context.applicationContext as SoulMindXApp).container
         return when (op) {
             "tool_loop" -> toolLoop(container, host, port)
             "file_tools" -> fileTools(container)
@@ -275,25 +277,26 @@ class ProofReceiver : BroadcastReceiver() {
         }
     }
 
+    /**
+     * One read of the automation row, never a wait: a broadcast receiver that blocks for a
+     * minute makes Android put an ANR dialog over the screen the next proof has to read. The
+     * script calls this repeatedly instead.
+     */
     private suspend fun automationStatus(container: AppContainer): String {
-        val deadline = System.currentTimeMillis() + 60_000
-        var status = ""
-        while (System.currentTimeMillis() < deadline) {
-            // Find the row by title so this works even when the process was restarted between ops.
-            status = container.repository.observeAutomations().first()
-                .firstOrNull { it.title == "Proof automation" }?.lastStatus.orEmpty()
-            if (status.startsWith("Ran:") || status.startsWith("Failed:") || status.startsWith("Skipped:")) break
-            kotlinx.coroutines.delay(1000)
-        }
-        if (status.startsWith("Ran:")) return "PASS status='$status'"
-        // Say what the queue thinks, so a failure names the real reason instead of a guess.
+        // Find the row by title so this works even when the process was restarted between ops.
         val row = container.repository.observeAutomations().first().firstOrNull { it.title == "Proof automation" }
+            ?: return "FAIL no automation row"
+        val status = row.lastStatus
         val workState = runCatching {
             androidx.work.WorkManager.getInstance(container.context)
-                .getWorkInfosForUniqueWork("automation_${row?.id}").get()
+                .getWorkInfosForUniqueWork("automation_${row.id}").get()
                 .joinToString(",") { "${it.state}" }
         }.getOrElse { "unknown (${it::class.simpleName})" }
-        return "FAIL status='$status' work=$workState"
+        return when {
+            status.startsWith("Ran:") -> "PASS status='$status' work=$workState"
+            status.startsWith("Failed:") || status.startsWith("Skipped:") -> "FAIL status='$status' work=$workState"
+            else -> "PENDING status='$status' work=$workState"
+        }
     }
 
     /** Waits for the accessibility service to be bound, which can lag a fresh process. */
