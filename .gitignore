@@ -65,3 +65,6 @@ id_ed25519
 # --- Backend dependencies / local logs ---
 node_modules/
 *.log
+
+# The shared debug key is intentionally committed so debug builds work everywhere.
+!debug.keystore
