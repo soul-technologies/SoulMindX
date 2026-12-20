@@ -50,14 +50,14 @@ class ProofReceiver : BroadcastReceiver() {
         // would put an ANR dialog in front of the screen the next proof has to read.
         val pending = goAsync()
         scope.launch {
-            val result = runCatching { run(appContext, op, port, host) }
+            val result = runCatching { run(appContext, op, port, host, intent.getStringExtra("model").orEmpty()) }
                 .getOrElse { "FAIL ${it::class.simpleName}: ${it.message}" }
             Log.i(TAG, "RESULT $op :: $result")
             runCatching { pending.finish() }
         }
     }
 
-    private suspend fun run(context: Context, op: String, port: Int, host: String): String {
+    private suspend fun run(context: Context, op: String, port: Int, host: String, intentModel: String = ""): String {
         // The app process already owns one container; a second one would open the same
         // DataStore file twice, which Android refuses.
         val container = (context.applicationContext as SoulMindXApp).container
@@ -94,6 +94,7 @@ class ProofReceiver : BroadcastReceiver() {
             "engine_badge" -> engineBadge()
             "approval_gate" -> approvalGate(container)
             "user_tool" -> userTool(container)
+            "local_engine" -> localEngine(container, intentModel)
             "adb_pairing" -> adbPairing(context)
             else -> "FAIL unknown op '$op'"
         }
@@ -343,6 +344,42 @@ class ProofReceiver : BroadcastReceiver() {
         } else {
             "FAIL offered=$offered result='${result.content}'"
         }
+    }
+
+    /**
+     * On-device inference on a real GGUF: load it, stream an answer, and report the measured
+     * speed and whether the model actually answered.
+     */
+    private suspend fun localEngine(container: AppContainer, modelPath: String): String {
+        val engine = com.soultechnologies.soulmindx.integrations.local.LocalEngine(container.context)
+        if (!engine.isAvailable()) return "FAIL this build has no inference library for this CPU"
+        if (modelPath.isBlank()) return "FAIL no model path"
+        val file = java.io.File(modelPath)
+        if (!file.isFile) return "FAIL model file missing at $modelPath"
+        val fit = engine.modelFit(file.length())
+        val started = System.currentTimeMillis()
+        val text = StringBuilder()
+        var tokens = 0
+        val result = runCatching {
+            engine.stream(
+                modelUri = "file://$modelPath",
+                messages = listOf("user" to "Say the word proof."),
+                contextSize = 512,
+                outputTokens = 32,
+                threads = 2,
+            ).collect { piece ->
+                text.append(piece)
+                tokens++
+            }
+        }
+        result.exceptionOrNull()?.let { return "FAIL ${it::class.simpleName}: ${it.message}" }
+        val run = engine.lastRun
+        val seconds = (System.currentTimeMillis() - started) / 1000.0
+        val produced = text.toString().trim()
+        if (produced.isEmpty()) return "FAIL the model produced no text"
+        val speed = run?.tokensPerSecond ?: (tokens / seconds.coerceAtLeast(0.001))
+        return "PASS model=${file.name} sizeMb=${fit.fileMb} ramMb=${fit.totalRamMb} fits=${fit.fits} " +
+            "tokens=$tokens ${"%.1f".format(speed)}tok/s text='" + produced.take(60).replace("\n", " ") + "'"
     }
 
     /** The line under every reply: which engine answered, built by the function the UI renders. */

@@ -44,6 +44,7 @@ import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
 fun UserToolsTab(viewModel: IntegrationsViewModel) {
     val tools by viewModel.userTools.collectAsStateWithLifecycle()
     var showAdd by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<com.soultechnologies.soulmindx.tools.UserTool?>(null) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -92,6 +93,7 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
                             fontFamily = FontFamily.Monospace
                         )
                     }
+                    TextButton(onClick = { editing = tool }) { Text("Edit") }
                     Switch(
                         checked = tool.enabled,
                         onCheckedChange = { viewModel.setUserToolEnabled(tool.id, it) }
@@ -106,6 +108,7 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
 
     if (showAdd) {
         AddToolDialog(
+            existing = null,
             onDismiss = { showAdd = false },
             onSave = { name, description, schema, command ->
                 viewModel.saveUserTool(name, description, schema, command)
@@ -113,21 +116,35 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
             }
         )
     }
+
+    editing?.let { tool ->
+        AddToolDialog(
+            existing = tool,
+            onDismiss = { editing = null },
+            onSave = { name, description, schema, command ->
+                viewModel.saveUserTool(name, description, schema, command, existingId = tool.id)
+                editing = null
+            }
+        )
+    }
 }
 
 @Composable
 private fun AddToolDialog(
+    existing: com.soultechnologies.soulmindx.tools.UserTool?,
     onDismiss: () -> Unit,
     onSave: (String, String, String, String) -> Unit
 ) {
-    var name by remember { mutableStateOf("") }
-    var description by remember { mutableStateOf("") }
-    var schema by remember { mutableStateOf("""{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}""") }
-    var command by remember { mutableStateOf("echo {text}") }
+    var name by remember { mutableStateOf(existing?.name ?: "") }
+    var description by remember { mutableStateOf(existing?.description ?: "") }
+    var schema by remember {
+        mutableStateOf(existing?.parametersJson ?: """{"type":"object","properties":{"text":{"type":"string"}},"required":["text"]}""")
+    }
+    var command by remember { mutableStateOf(existing?.commandTemplate ?: "echo {text}") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New tool") },
+        title = { Text(if (existing == null) "New tool" else "Edit ${existing.name}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Name (lowercase_with_underscores)") }, singleLine = true)

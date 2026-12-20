@@ -70,6 +70,16 @@ prove code_mode
 prove engine_badge
 prove approval_gate
 prove user_tool
+
+# A real GGUF, small enough to download in CI: this is the on-device engine running.
+MODEL_URL="https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories260K.gguf"
+if curl -sSL -o /tmp/proof-model.gguf "$MODEL_URL" && [ -s /tmp/proof-model.gguf ]; then
+  adb push /tmp/proof-model.gguf /data/local/tmp/proof-model.gguf > /dev/null 2>&1
+  prove local_engine --es model /data/local/tmp/proof-model.gguf
+else
+  echo "RESULT local_engine :: FAIL the proof model could not be downloaded" | tee -a "$OUT/proofs.txt"
+  fail=1
+fi
 prove adb_pairing
 prove automation --ei port "$PORT" --es host 10.0.2.2
 # The automation runs from the WorkManager queue, in whatever process the system gives it.

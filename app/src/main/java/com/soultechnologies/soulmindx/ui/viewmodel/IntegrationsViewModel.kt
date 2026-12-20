@@ -356,10 +356,17 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     val wirelessAdbState = container.deviceShell.wirelessAdbState
     val userTools = container.userTools.tools
 
-    fun saveUserTool(name: String, description: String, parametersJson: String, command: String) =
+    fun saveUserTool(
+        name: String,
+        description: String,
+        parametersJson: String,
+        command: String,
+        existingId: String? = null,
+    ) =
         viewModelScope.launch {
             container.userTools.save(
                 com.soultechnologies.soulmindx.tools.UserTool(
+                    id = existingId ?: java.util.UUID.randomUUID().toString(),
                     name = name.trim(),
                     description = description.trim(),
                     parametersJson = parametersJson.trim().ifBlank { """{"type":"object","properties":{}}""" },
