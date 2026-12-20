@@ -562,6 +562,18 @@ private fun ConversationEmptyState(
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFCBD2DF)
                     )
+                    // The credit he asked for, under the mark, the way his other app shows it.
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "AHMED ADEL",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color(0xFFCBD2DF)
+                    )
+                    Text(
+                        text = "Soul Technologies",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xBF9AA3B2)
+                    )
                 }
             }
         }
