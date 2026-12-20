@@ -1,3 +1,4 @@
+
 name: Publish APK
 
 # Takes the APK from the newest successful Release APK run and attaches it to a
@@ -39,7 +40,7 @@ jobs:
             gh release upload "$TAG" dist/*.apk --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" dist/*.apk --repo "$GITHUB_REPOSITORY" \
-              --title "SoulMind $TAG" \
-              --notes "Signed release build. applicationId com.soultechnologies.soulmind. Uninstall the old SoulMind before installing this one: it is signed with a different key."
+              --title "SoulMindX $TAG" \
+              --notes "Signed release build of SoulMindX. applicationId com.aistudio.soulmindx.krvztp, versionName 1.0.0, minSdk 26. New package name and a fresh signing key, so it installs next to whatever is already on the phone; nothing needs uninstalling."
           fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url
