@@ -67,10 +67,14 @@ jobs:
               --out "dist/$name" app/build/outputs/apk/release/app-release.apk
             echo "--- $name"
             ls -l "dist/$name"
-            "$BT/apksigner" verify --verbose --print-certs "dist/$name" | tee "dist/$name.txt"
+            # apksigner skips the v1 check when the APK's minSdk is 24 or higher, so the check
+            # that v1 is really there has to name a lower SDK; otherwise a v1-signed file reads
+            # as "v1: false" and the build fails for no reason.
+            "$BT/apksigner" verify --min-sdk-version 21 --verbose --print-certs "dist/$name" | tee "dist/$name.txt"
             grep -q "Verified using v1 scheme (JAR signing): true" "dist/$name.txt"
             grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "dist/$name.txt"
             grep -q "CN=SoulMind" "dist/$name.txt"
+            echo "| $name | $(stat -c%s "dist/$name") bytes | v1+v2 |" >> "$GITHUB_STEP_SUMMARY"
             "$BT/aapt2" dump badging "dist/$name" | head -1
           }
           build "SoulMind-lean-arm64-v1v2.apk" -PsmxAbis=arm64-v8a
