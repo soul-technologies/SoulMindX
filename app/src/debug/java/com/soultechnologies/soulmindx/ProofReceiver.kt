@@ -401,7 +401,9 @@ class ProofReceiver : BroadcastReceiver() {
         )
         val started = System.currentTimeMillis()
         manager.downloadCustom(spec)
-        val deadline = System.currentTimeMillis() + 90_000
+        // Short poll: the proof line has to come back inside the caller's window, and the
+        // cleanup is left to the next run's app reset rather than holding this proof open.
+        val deadline = System.currentTimeMillis() + 55_000
         var status = ""
         var row: com.soultechnologies.soulmindx.integrations.local.LocalModelUsage? = null
         while (System.currentTimeMillis() < deadline) {
@@ -413,7 +415,6 @@ class ProofReceiver : BroadcastReceiver() {
         }
         val seconds = (System.currentTimeMillis() - started) / 1000
         val ok = row?.complete == true && row.installedBytes == bytes.toLong()
-        runCatching { manager.remove(id) }
         return if (ok) {
             "PASS downloaded $bytes bytes from ${link.substringAfter("//").substringBefore("/")} in ${seconds}s, stored as a complete model"
         } else {
