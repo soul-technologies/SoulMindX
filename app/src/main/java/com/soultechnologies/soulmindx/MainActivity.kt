@@ -226,7 +226,7 @@ private fun SoulMindXRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
     var current by remember {
-        mutableStateOf(if (initialSettingsTab >= 0) AppDestination.SETTINGS else AppDestination.CODE)
+        mutableStateOf(if (initialSettingsTab >= 0) AppDestination.SETTINGS else AppDestination.CHAT)
     }
     var settingsTab by remember { mutableIntStateOf(initialSettingsTab.coerceAtLeast(0)) }
 
