@@ -11,6 +11,12 @@ on:
 permissions:
   contents: read
 
+# One compile per branch: a run for an older commit is cancelled when a newer one is pushed,
+# so a burst of pushes does not queue ten identical builds.
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compile:
     runs-on: ubuntu-latest
