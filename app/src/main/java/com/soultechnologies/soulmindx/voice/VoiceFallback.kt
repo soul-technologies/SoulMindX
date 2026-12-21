@@ -55,7 +55,12 @@ class VoiceFallback(
     private var job: Job? = null
     private var retries = 0
 
+    /** Set by stop(): nothing may open the microphone again after he closed the call. */
+    @Volatile
+    private var stopped = false
+
     fun start() {
+        stopped = false
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
             val message = "الموبايل ده مفيهوش خدمة تعرف على الكلام متسطبة، فمش هينفع يسمعك في المسار ده."
             onError(message)
@@ -100,6 +105,7 @@ class VoiceFallback(
     }
 
     fun stop() {
+        stopped = true
         listening = false
         job?.cancel()
         job = null
@@ -276,6 +282,8 @@ class VoiceFallback(
     }
 
     private fun resumeListening() {
+        // A reply finishing after he hung up must not start listening again.
+        if (stopped) return
         if (!listening) {
             listening = true
         }
