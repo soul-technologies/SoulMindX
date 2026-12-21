@@ -160,7 +160,11 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             "data".toByteArray(Charsets.US_ASCII) + le32(dataSize)
     }
 
+    private val playerLock = Any()
+
     private fun play(file: File, text: String, onDone: ((Boolean) -> Unit)?) {
+        // stop() and play() used to race on the player and the reply went silent.
+        synchronized(playerLock) {
         runCatching {
             player?.release()
             player = MediaPlayer().apply {
@@ -181,6 +185,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         }.onFailure {
             lastNote = "Could not play the spoken reply: ${it.message}"
             speakWithPhone(text, onDone)
+        }
         }
     }
 
