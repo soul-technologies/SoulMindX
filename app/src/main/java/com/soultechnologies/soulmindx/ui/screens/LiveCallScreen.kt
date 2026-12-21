@@ -414,6 +414,10 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     private var fallback: VoiceFallback? = null
     private var started = false
     private var captureStarted = false
+
+    /** Bumped for every session, so callbacks from a session that is gone are ignored. */
+    @Volatile
+    private var generation = 0
     private var ticker: Thread? = null
 
     @Volatile
@@ -434,6 +438,7 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     }
 
     fun useFallback(offlineOnly: Boolean = false) {
+        generation++
         runCatching { session?.close() }
         session = null
         runCatching { audio?.stop() }
@@ -493,12 +498,20 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         // Capture opens when Google has accepted the session, not before: audio sent into a
         // socket that is not ready is dropped, and the first words of the call went missing.
         captureStarted = false
+        val myGeneration = ++generation
         val live = LiveSession(
             apiKey = key,
             voiceName = "Aoede",
             instructions = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. اتكلم مصري بسيط " +
                 "وقصير، ولو مش متأكد من حاجة قول إنك مش متأكد.",
-            listener = this
+            // A closed session reports CLOSED through its listener; without this the phone-voice
+            // path would be told the call closed the moment he switched to it.
+            listener = object : LiveSession.Listener by this {
+                override fun onState(state: LiveSession.State, detail: String) {
+                    if (myGeneration != generation) return
+                    this@LiveCallController.onState(state, detail)
+                }
+            }
         )
         session = live
         running = true
