@@ -22,6 +22,12 @@ enum class ThemeMode(val label: String) {
     SYSTEM("System")
 }
 
+/** The language the interface is drawn in. Arabic also flips the layout to right to left. */
+enum class AppLanguage(val label: String) {
+    ENGLISH("English"),
+    ARABIC("العربية")
+}
+
 @Serializable
 enum class ChatDensity(val label: String, val spacingMultiplier: Float) {
     COMPACT("Compact", 0.78f),
@@ -138,7 +144,8 @@ data class AppSettings(
     val memoryEnabledForChat: Boolean = true,
     val memoryEnabledForCode: Boolean = true,
     val streamingEnabled: Boolean = true,
-    val appLockEnabled: Boolean = false
+    val appLockEnabled: Boolean = false,
+    val language: AppLanguage = AppLanguage.ENGLISH
 )
 
 @Serializable
