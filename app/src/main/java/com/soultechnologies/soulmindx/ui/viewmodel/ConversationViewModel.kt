@@ -193,6 +193,68 @@ class ConversationViewModel(
                 return@launch
             }
 
+            // The phone answers a device command itself, so "افتح فيسبوك" opens Facebook even on
+            // a model that cannot call tools. Same approval gate as any other tool call.
+            val command = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(container.context, text)
+            if (command != null) {
+                val decision = container.toolApproval.gate(
+                    currentSettings.permissionMode,
+                    interactive = true
+                )(
+                    com.soultechnologies.soulmindx.ai.ToolSpec(command.name, command.description, "{}"),
+                    com.soultechnologies.soulmindx.ai.ToolCall(
+                        id = "fast-" + java.util.UUID.randomUUID(),
+                        name = command.name,
+                        argumentsJson = command.argumentsJson
+                    )
+                )
+                when (decision) {
+                    com.soultechnologies.soulmindx.ai.ApprovalDecision.APPROVED -> {
+                        val result = runCatching { command.run() }.getOrElse {
+                            "مش قادر أنفذ الطلب: ${it.message ?: "خطأ غير معروف"}."
+                        }
+                        repo.addMessage(
+                            sessionId, MessageRole.ASSISTANT, result,
+                            modelUsed = t("On this phone")
+                        )
+                        return@launch
+                    }
+                    com.soultechnologies.soulmindx.ai.ApprovalDecision.REFUSED -> {
+                        repo.addMessage(
+                            sessionId, MessageRole.ASSISTANT, "مش هعملها من غير موافقتك.",
+                            modelUsed = t("On this phone"), isError = true
+                        )
+                        return@launch
+                    }
+                    com.soultechnologies.soulmindx.ai.ApprovalDecision.PENDING -> {
+                        repo.addMessage(
+                            sessionId, MessageRole.ASSISTANT,
+                            "الطلب ده مستني موافقتك، وبعدها أكمّل.",
+                            modelUsed = t("On this phone"), isError = true
+                        )
+                        return@launch
+                    }
+                }
+            }
+
+            // Ollama runs on a computer. On the phone, 127.0.0.1 is the phone itself, where no
+            // Ollama exists, so say that instead of dialling 127.0.0.1:8080 and reporting a
+            // connection failure as if it were the model's fault.
+            val loopback = baseUrl.contains("127.0.0.1") || baseUrl.contains("localhost") ||
+                baseUrl.contains("0.0.0.0")
+            if (provider == ProviderKind.LOCAL_OLLAMA && loopback) {
+                repo.addMessage(
+                    sessionId = sessionId,
+                    role = MessageRole.ASSISTANT,
+                    text = "Ollama بيشتغل على كمبيوتر. 127.0.0.1 على الموبايل معناه الموبايل نفسه، " +
+                        "ومفيش سيرفر Ollama هناك. حطّ عنوان الكمبيوتر في الإعدادات، أو استخدم الموديل " +
+                        "اللي على الموبايل من صفحة GGUF.",
+                    modelUsed = provider.badge(model),
+                    isError = true
+                )
+                return@launch
+            }
+
             if (provider.requiresApiKey && apiKey.isBlank()) {
                 val hint = "No API key is configured for ${provider.displayName}. Open Settings → Providers to add your key or switch to a Local / Ollama endpoint."
                 repo.addMessage(sessionId, MessageRole.ASSISTANT, hint, isError = true, modelUsed = provider.badge(model))
