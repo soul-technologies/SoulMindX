@@ -189,9 +189,12 @@ private fun SoulMindXRoot(
             dismissButton = {
                 Column(horizontalAlignment = Alignment.End) {
                     TextButton(onClick = { container.toolApproval.refuse() }) { Text("ارفض") }
-                    TextButton(onClick = {
-                        approvalScope.launch { container.toolApproval.approveAlways(request.tool) }
-                    }) { Text("متسألنيش تاني على الأداة دي") }
+                    // A tool that must always ask does not get a "do not ask again" button.
+                    if (request.tool !in com.soultechnologies.soulmindx.security.ToolApprovalBroker.ALWAYS_ASK) {
+                        TextButton(onClick = {
+                            approvalScope.launch { container.toolApproval.approveAlways(request.tool) }
+                        }) { Text("متسألنيش تاني على الأداة دي") }
+                    }
                 }
             }
         )
