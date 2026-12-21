@@ -71,6 +71,10 @@ class LocalTransport(private val context: Context) {
                     thinking.append(event.delta)
                     trySend(AiStreamEvent.Thinking(event.delta))
                 }
+                is LocalEvent.Status -> AppLogger.info(
+                    "LocalTransport",
+                    "stage: ${event.stage} after ${"%.1f".format((System.currentTimeMillis() - started) / 1000.0)}s"
+                )
             }
         }
         val worker = launch(Dispatchers.IO) {
@@ -127,6 +131,16 @@ class LocalTransport(private val context: Context) {
                     "local turn: ${finish.outputTokens} tokens in ${"%.1f".format(seconds)}s " +
                         "(${"%.1f".format(finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s), stop=${finish.stopReason}"
                 )
+                // What a tool-eligible turn actually produced: the tools it was given, whether
+                // anything parsed as a call, and the words it answered with instead.
+                if (config.tools.isNotEmpty()) {
+                    AppLogger.info(
+                        "LocalTools",
+                        "offered ${config.tools.size} tools [${config.tools.joinToString { it.name }}]; " +
+                            "parsed ${finish.calls.size} call(s); raw: " +
+                            text.toString().replace("\n", " ").take(400)
+                    )
+                }
                 close()
             } catch (err: Throwable) {
                 AppLogger.warn("LocalTransport", "Local generation failed", err)
