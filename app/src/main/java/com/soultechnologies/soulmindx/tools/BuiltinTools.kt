@@ -212,14 +212,18 @@ class BuiltinToolProvider(
             registry.register(
                 ToolSpec(
                     name = tool.name,
-                    description = tool.description,
+                    // The approval card shows this line, so it carries the command that will run.
+                    description = tool.description + "\nالأمر: " + tool.commandTemplate,
                     parametersJson = tool.parametersJson.ifBlank { ToolSchema.obj() }
                 )
             ) { call: ToolCall ->
                 val args = parseToolArguments(call.argumentsJson)
                 var command = tool.commandTemplate
                 args.forEach { (key, value) ->
-                    val text = value.toString().trim('"')
+                    // A value with a quote or a semicolon must stay one argument: quote it the
+                    // shell way instead of pasting it into the template raw.
+                    val raw = value.toString().trim('"')
+                    val text = "'" + raw.replace("'", "'\\''") + "'"
                     command = command.replace("{$key}", text).replace("\${$key}", text)
                 }
                 val dir = workspaceManager.ensureProjectFolder(folder)
