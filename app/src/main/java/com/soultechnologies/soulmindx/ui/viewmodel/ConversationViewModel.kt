@@ -449,6 +449,9 @@ class ConversationViewModel(
         val sb = StringBuilder()
         val agent = agents.value.firstOrNull { it.id == _selectedAgentId.value }
         sb.appendLine("You are ${AppBranding.APP_NAME}, an intelligent Android ${if (kind == ConversationKind.CODE) "coding" else "chat"} assistant.")
+        // The answer follows the language of the message. Forcing the app's language made an
+        // English question come back in Arabic, which is worse than a wrong guess.
+        sb.appendLine("Reply in the language of the user's message. Do not translate your own answer.")
         if (agent != null && agent.instructions.isNotBlank()) {
             // A 1.7B model on a phone reads a page of instructions slowly and answers worse for
             // it, so the local prompt keeps the first couple of lines and drops the rest.
