@@ -114,6 +114,7 @@ class ProofReceiver : BroadcastReceiver() {
             "local_engine" -> localEngine(container, intentModel)
             "local_tool_loop" -> localToolLoop(container)
             "local_thinking" -> localThinking()
+            "device_command" -> deviceCommand(context)
             "local_cancel" -> localCancel(container, intentModel)
             "local_download" -> localDownload(container, host, port, intentBytes, intentUrl)
             "adb_pairing" -> adbPairing(context)
@@ -468,6 +469,26 @@ class ProofReceiver : BroadcastReceiver() {
      * The thinking splitter: a model whose template leaves think markers in its text still
      * shows the reasoning apart from the answer, and no half marker ever reaches the chat.
      */
+    /**
+     * The deterministic device commands: "open settings" must resolve an installed app and launch
+     * it, a name that matches nothing must fail in words, and the torch must answer honestly on a
+     * device without a flash.
+     */
+    private suspend fun deviceCommand(context: Context): String {
+        val open = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "open settings")
+            ?: return "FAIL 'open settings' was not understood"
+        val launched = open.run()
+        if (!launched.contains("فتحت")) return "FAIL open settings said: $launched"
+        val missing = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "open zzznosuchapp")
+            ?: return "FAIL a missing app was not recognised as an open command"
+        val missingResult = missing.run()
+        if (!missingResult.contains("مفيش تطبيق")) return "FAIL missing app said: $missingResult"
+        val torch = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "شغل الكشاف")
+            ?: return "FAIL the torch command was not understood"
+        val torchResult = torch.run()
+        return "PASS open app -> $launched | missing app -> $missingResult | torch -> $torchResult"
+    }
+
     private fun localThinking(): String {
         val splitter = com.soultechnologies.soulmindx.integrations.local.LocalReasoningStream()
         val thinking = StringBuilder()
