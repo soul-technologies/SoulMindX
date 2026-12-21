@@ -50,9 +50,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          LINE=$(grep -m1 -E '^e: |^e: file' compile.log | cut -c1-130)
+          LINE=$(grep -m1 -E '^e: |^e: file' compile.log | cut -c1-600)
           if [ -z "$LINE" ]; then
-            LINE=$(grep -m1 -E 'FAILURE|error:|Unresolved|What went wrong' compile.log | cut -c1-130)
+            LINE=$(grep -m1 -E 'FAILURE|error:|Unresolved|What went wrong' compile.log | cut -c1-600)
           fi
           if [ -z "$LINE" ]; then LINE="compile failed, see the job log"; fi
           # An annotation is readable through the public check-run API, unlike the job log.
