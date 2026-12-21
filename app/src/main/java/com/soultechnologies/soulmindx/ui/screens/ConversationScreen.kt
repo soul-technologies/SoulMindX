@@ -82,6 +82,7 @@ import com.soultechnologies.soulmindx.ui.components.ThinkingAccordion
 import com.soultechnologies.soulmindx.ui.viewmodel.ConversationViewModel
 import com.soultechnologies.soulmindx.ui.i18n.t
 import com.soultechnologies.soulmindx.core.displayModelName
+import com.soultechnologies.soulmindx.core.ProviderKind
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -272,10 +273,20 @@ fun ConversationScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(agents, key = { it.id }) { agent ->
+                    // On the phone's own model a long mode is minutes of waiting, so the chip
+                    // says so before he taps it instead of after.
+                    val heavyOnPhone = settings.activeProviderKind == ProviderKind.ON_DEVICE &&
+                        agent.instructions.length > 600
                     FilterChip(
                         selected = agent.id == selectedAgentId,
                         onClick = { viewModel.selectAgent(agent.id) },
-                        label = { Text(agent.name, maxLines = 1) }
+                        label = {
+                            Text(
+                                if (heavyOnPhone) "${agent.name} · تقيل على الموبايل" else agent.name,
+                                maxLines = 1
+                            )
+                        },
+                        modifier = Modifier.testTag("agent_chip_${agent.id}")
                     )
                 }
             }
