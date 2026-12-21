@@ -59,6 +59,8 @@ class LocalTransport(private val context: Context) {
         val firstTokenAt = AtomicLong(0)
         val text = StringBuilder()
         val thinking = StringBuilder()
+        val pending = StringBuilder()
+        var lastFlush = System.currentTimeMillis()
         // Local turns run without thinking. On a phone sized model the thinking tokens are most
         // of the wait - 149 seconds before the first useful word on a 1.7B - so DIRECT renders
         // enable_thinking false, which opens and closes an empty think block, and /no_think is
@@ -80,7 +82,13 @@ class LocalTransport(private val context: Context) {
             when (event) {
                 is LocalEvent.Text -> {
                     text.append(event.delta)
-                    trySend(AiStreamEvent.Delta(event.delta))
+                    pending.append(event.delta)
+                    val now = System.currentTimeMillis()
+                    if (pending.length >= 60 || now - lastFlush >= 220) {
+                        lastFlush = now
+                        trySend(AiStreamEvent.Delta(pending.toString()))
+                        pending.clear()
+                    }
                 }
                 is LocalEvent.Thinking -> {
                     thinking.append(event.delta)
@@ -105,7 +113,9 @@ class LocalTransport(private val context: Context) {
                     emptyArray(),
                     2048,
                     1536,
-                    512,
+                    // An essay at three tokens a second is minutes of silence; the reply stops at
+                    // a readable length and he can ask for more.
+                    320,
                     threads.coerceIn(1, 12),
                     threads.coerceIn(1, 12),
                     false,
@@ -124,6 +134,10 @@ class LocalTransport(private val context: Context) {
                     },
                 )
                 splitter.finish().forEach(::emit)
+                if (pending.isNotEmpty()) {
+                    trySend(AiStreamEvent.Delta(pending.toString()))
+                    pending.clear()
+                }
                 val result = runCatching { Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject }
                     .getOrElse { JsonObject(emptyMap()) }
                 val finish = LocalChatCodec.finish(result, config.tools)
