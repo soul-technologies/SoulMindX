@@ -125,6 +125,12 @@ class MainActivity : ComponentActivity() {
                         // A caller can open straight on a Settings tab (used by the proof run to
                         // photograph About); without it the app opens where it always did.
                         initialSettingsTab = intent.getIntExtra("settings_tab", -1),
+                        initialProviderDialog = intent.getStringExtra("provider_dialog")
+                            ?.let { name ->
+                                runCatching {
+                                    com.soultechnologies.soulmindx.core.ProviderKind.valueOf(name)
+                                }.getOrNull()
+                            },
                     )
                 }
             }
@@ -133,7 +139,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1) {
+private fun SoulMindXRoot(
+    container: AppContainer,
+    initialSettingsTab: Int = -1,
+    initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null
+) {
     val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
     var unlocked by remember { mutableStateOf(!lockSettings.appLockEnabled) }
     // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate.
@@ -336,7 +346,9 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                         )
                         AppDestination.SETTINGS -> SettingsScreen(
                             viewModel = settingsVm,
-                            initialTab = settingsTab
+                            initialTab = settingsTab,
+                            // The proof run photographs the provider dialog; nothing else sets this.
+                            initialProviderDialog = initialProviderDialog
                         )
                     }
                 }
