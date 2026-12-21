@@ -1,0 +1,392 @@
+package com.soultechnologies.soulmindx.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soultechnologies.soulmindx.AppContainer
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.voice.LiveAudio
+import com.soultechnologies.soulmindx.voice.LiveSession
+import kotlinx.coroutines.flow.MutableStateFlow
+
+/**
+ * The live call: he talks, the model answers in his chosen voice, and everything about the call
+ * is on screen - the connection state, what was heard, what is being said, how long it has been
+ * running, what it costs per minute, and what Google does with the audio on a free key.
+ *
+ * The call is one WebSocket to the Gemini Live API. If Google ends the session it says so first
+ * and the session reconnects with the resumption handle it was given, so the conversation
+ * carries on instead of stopping mid-sentence.
+ */
+@Composable
+fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
+    val context = LocalContext.current
+    val controller = remember { LiveCallController(container) }
+    val state by controller.state.collectAsStateWithLifecycle()
+    val detail by controller.detail.collectAsStateWithLifecycle()
+    val heard by controller.heard.collectAsStateWithLifecycle()
+    val said by controller.said.collectAsStateWithLifecycle()
+    val level by controller.level.collectAsStateWithLifecycle()
+    val muted by controller.muted.collectAsStateWithLifecycle()
+    val seconds by controller.seconds.collectAsStateWithLifecycle()
+    val hasKey = remember { container.keyVault.getApiKey(ProviderKind.GEMINI).isNotBlank() }
+
+    var permissionGranted by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        permissionGranted = granted
+        if (granted) controller.start()
+    }
+
+    LaunchedEffect(hasKey, permissionGranted) {
+        if (hasKey && permissionGranted) controller.start()
+    }
+    DisposableEffect(Unit) {
+        onDispose { controller.stop() }
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                "مكالمة مباشرة مع سول مايند",
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.testTag("live_title")
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                when (state) {
+                    LiveSession.State.CONNECTING -> "بفتح الاتصال…"
+                    LiveSession.State.READY -> "متصل · اتكلم عادي"
+                    LiveSession.State.RECONNECTING -> "جوجل هتقفل الاتصال، بعدّ الاتصال…"
+                    LiveSession.State.CLOSED -> "المكالمة اتقفلت"
+                    LiveSession.State.FAILED -> "الاتصال فشل"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            if (detail.isNotBlank()) {
+                Text(
+                    detail,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                String.format("%02d:%02d", seconds / 60, seconds % 60),
+                style = MaterialTheme.typography.headlineMedium
+            )
+
+            Spacer(Modifier.height(14.dp))
+            if (!hasKey) {
+                NoticeCard(
+                    title = "مفيش مفتاح Gemini",
+                    body = "المكالمة المباشرة محتاجة مفتاح Gemini في الإعدادات. من غيره مفيش اتصال، " +
+                        "والصوت اللي في الإعدادات (اسمع عينة) شغال بصوت الموبايل."
+                )
+            } else if (!permissionGranted) {
+                NoticeCard(
+                    title = "محتاج إذن الميكروفون",
+                    body = "من غير إذن الميكروفون مفيش صوت داخل. لما تسمح، المكالمة هتبدأ لوحدها."
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                    Text("اسمح بالميكروفون")
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            LinearProgressIndicator(
+                progress = { if (muted) 0f else level },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+
+            TranscriptCard(
+                heard = heard,
+                said = said,
+                state = state
+            )
+
+            Spacer(Modifier.height(16.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = { controller.toggleMute() },
+                    modifier = Modifier.testTag("live_mute")
+                ) {
+                    Icon(
+                        if (muted) Icons.Default.MicOff else Icons.Default.Mic,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(if (muted) "شغّل الميك" else "اكتم")
+                }
+                Button(
+                    onClick = { controller.stop(); onClose() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    ),
+                    modifier = Modifier.testTag("live_end")
+                ) {
+                    Icon(Icons.Default.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.size(6.dp))
+                    Text("اقفل")
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+            PriceCard()
+        }
+    }
+}
+
+@Composable
+private fun TranscriptCard(heard: String, said: String, state: LiveSession.State) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text("سمعت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                heard.ifBlank { "لسه مسمعتش حاجة" },
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(Modifier.height(10.dp))
+            Text("بيرد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(
+                said.ifBlank {
+                    if (state == LiveSession.State.READY) "مستني رد" else "مفيش رد لسه"
+                },
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+    }
+}
+
+@Composable
+private fun PriceCard() {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text("التكلفة والخصوصية", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "الصوت بيتبعت لجوجل، والرد بيرجع صوت في نفس اللحظة.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "السعر من جوجل: 0.005 دولار لكل دقيقة صوت داخل + 0.018 دولار لكل دقيقة صوت خارج، " +
+                    "يعني حوالي 1.40 دولار في الساعة لو الكلام متبادل. بيتحسب على مفتاح Gemini بتاعك.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "لو مفتاحك على الطبقة المجانية، جوجل بتستخدم الصوت عشان تحسّن منتجاتها. " +
+                    "الطبقة المدفوعة مش بتستخدمه كده.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "جوجل بتقفل الجلسة بعد حوالي 15 دقيقة لو الذاكرة مش مضغوطة؛ التطبيق بيوصّل تاني " +
+                    "بنفس المحادثة بدل ما يقفل.",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun NoticeCard(title: String, body: String) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+        }
+    }
+}
+
+/**
+ * Holds the socket and the audio, and pushes every change onto flows the screen watches, so a
+ * callback on the network thread never touches Compose state directly.
+ */
+class LiveCallController(private val container: AppContainer) : LiveSession.Listener {
+
+    val state = MutableStateFlow(LiveSession.State.CONNECTING)
+    val detail = MutableStateFlow("")
+    val heard = MutableStateFlow("")
+    val said = MutableStateFlow("")
+    val level = MutableStateFlow(0f)
+    val muted = MutableStateFlow(false)
+    val seconds = MutableStateFlow(0)
+
+    private val main = Handler(Looper.getMainLooper())
+    private var session: LiveSession? = null
+    private var audio: LiveAudio? = null
+    private var started = false
+    private var ticker: Thread? = null
+
+    @Volatile
+    private var running = false
+
+    fun start() {
+        if (started) return
+        started = true
+        val key = container.keyVault.getApiKey(ProviderKind.GEMINI)
+        if (key.isBlank()) {
+            state.value = LiveSession.State.FAILED
+            detail.value = "مفيش مفتاح Gemini"
+            return
+        }
+        val audioLayer = LiveAudio(
+            onChunk = { chunk -> if (!muted.value) session?.sendAudio(chunk) },
+            onLevel = { value -> level.value = value }
+        )
+        audio = audioLayer
+        if (!audioLayer.startPlayback()) {
+            detail.value = "السماعة مش متاحة، الرد مش هيبان مسموع"
+        }
+        if (!audioLayer.startCapture()) {
+            state.value = LiveSession.State.FAILED
+            detail.value = "الميكروفون مش متاح"
+            return
+        }
+        val live = LiveSession(
+            apiKey = key,
+            voiceName = "Aoede",
+            instructions = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. اتكلم مصري بسيط " +
+                "وقصير، ولو مش متأكد من حاجة قول إنك مش متأكد.",
+            listener = this
+        )
+        session = live
+        running = true
+        live.connect()
+        startTicker()
+    }
+
+    fun stop() {
+        running = false
+        runCatching { session?.close() }
+        session = null
+        runCatching { audio?.stop() }
+        audio = null
+        started = false
+        state.value = LiveSession.State.CLOSED
+        detail.value = "المكالمة اتقفلت"
+        level.value = 0f
+    }
+
+    fun toggleMute() {
+        muted.value = !muted.value
+        if (muted.value) level.value = 0f
+    }
+
+    private fun startTicker() {
+        ticker = Thread {
+            while (running) {
+                Thread.sleep(1000)
+                if (running) main.post { seconds.value = seconds.value + 1 }
+            }
+        }.also { it.start() }
+    }
+
+    override fun onState(state: LiveSession.State, detail: String) {
+        main.post {
+            this.state.value = state
+            this.detail.value = detail
+        }
+    }
+
+    override fun onInputTranscript(text: String) {
+        main.post { heard.value = (heard.value + text).takeLast(600) }
+    }
+
+    override fun onOutputTranscript(text: String) {
+        main.post { said.value = (said.value + text).takeLast(600) }
+    }
+
+    override fun onAudio(pcm16: ByteArray) {
+        audio?.play(pcm16)
+    }
+
+    override fun onTurnComplete() = Unit
+
+    override fun onInterrupted() {
+        audio?.flushPlayback()
+        main.post { said.value = "" }
+    }
+}
