@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
@@ -95,6 +96,27 @@ fun SettingsScreen(
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(modifier = modifier.fillMaxSize()) {
+        // If the Keystore was unavailable, keys are sitting in plain preferences and he has to
+        // know: it was a flag nobody read, which made the fallback silent.
+        val vaultContext = LocalContext.current
+        val plaintextKeys = remember(vaultContext) {
+            (vaultContext.applicationContext as? SoulMindXApp)?.container?.keyVault?.unencryptedFallback == true
+        }
+        if (plaintextKeys) {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Text(
+                    "تحذير: تشفير المفاتيح مش شغال على الموبايل ده، فمفاتيح الـ API متخزنة كنص عادي. " +
+                        "استخدم مفتاح محدود الصلاحية، أو امسح المفاتيح من هنا لو الموبايل مش معاك.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text("${AppBranding.APP_NAME} ${t("Settings")}", style = MaterialTheme.typography.headlineSmall)
             Text(
