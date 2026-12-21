@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -55,6 +56,7 @@ import com.soultechnologies.soulmindx.AppContainer
 import com.soultechnologies.soulmindx.core.ProviderKind
 import com.soultechnologies.soulmindx.voice.LiveAudio
 import com.soultechnologies.soulmindx.voice.LiveSession
+import com.soultechnologies.soulmindx.voice.VoiceFallback
 import kotlinx.coroutines.flow.MutableStateFlow
 
 /**
@@ -77,6 +79,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val level by controller.level.collectAsStateWithLifecycle()
     val muted by controller.muted.collectAsStateWithLifecycle()
     val seconds by controller.seconds.collectAsStateWithLifecycle()
+    val mode by controller.mode.collectAsStateWithLifecycle()
     val hasKey = remember { container.keyVault.getApiKey(ProviderKind.GEMINI).isNotBlank() }
 
     var permissionGranted by remember {
@@ -92,8 +95,8 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
         if (granted) controller.start()
     }
 
-    LaunchedEffect(hasKey, permissionGranted) {
-        if (hasKey && permissionGranted) controller.start()
+    LaunchedEffect(hasKey, permissionGranted, mode) {
+        if (mode == "live" && hasKey && permissionGranted) controller.start()
     }
     DisposableEffect(Unit) {
         onDispose { controller.stop() }
@@ -138,8 +141,44 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 style = MaterialTheme.typography.headlineMedium
             )
 
-            Spacer(Modifier.height(14.dp))
-            if (!hasKey) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = mode == "live",
+                    onClick = { controller.useLive() },
+                    label = { Text("Gemini Live") },
+                    modifier = Modifier.testTag("live_mode_live")
+                )
+                FilterChip(
+                    selected = mode == "fallback",
+                    onClick = { controller.useFallback() },
+                    label = { Text("صوت الموبايل") },
+                    modifier = Modifier.testTag("live_mode_fallback")
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            if (mode == "fallback") {
+                NoticeCard(
+                    title = "المسار البديل شغال",
+                    body = "الموبايل بيسمعك بالتعرف على الكلام، والموديل العادي بيرد، والرد بيتقرا بصوتك " +
+                        "المختار. مش محتاج اتصال مباشر بجوجل، بس مش زي المكالمة: بتتكلم وهو بيرد بعدها."
+                )
+                Spacer(Modifier.height(8.dp))
+            }
+            if (state == LiveSession.State.FAILED && mode == "live") {
+                NoticeCard(
+                    title = "المكالمة المباشرة مش شغالة",
+                    body = detail.ifBlank { "الاتصال بجوجل فشل." } +
+                        " تقدر تكمل بالمسار البديل: الموبايل يسمعك والموديل يرد بصوت."
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { controller.useFallback() },
+                    modifier = Modifier.testTag("live_use_fallback")
+                ) { Text("كمّل بصوت الموبايل") }
+                Spacer(Modifier.height(8.dp))
+            }
+            if (!hasKey && mode == "live") {
                 NoticeCard(
                     title = "مفيش مفتاح Gemini",
                     body = "المكالمة المباشرة محتاجة مفتاح Gemini في الإعدادات. من غيره مفيش اتصال، " +
@@ -293,15 +332,51 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     val level = MutableStateFlow(0f)
     val muted = MutableStateFlow(false)
     val seconds = MutableStateFlow(0)
+    val mode = MutableStateFlow("live")
 
     private val main = Handler(Looper.getMainLooper())
     private var session: LiveSession? = null
     private var audio: LiveAudio? = null
+    private var fallback: VoiceFallback? = null
     private var started = false
     private var ticker: Thread? = null
 
     @Volatile
     private var running = false
+
+    /** Switch to the recogniser plus phone voice path, which needs no live socket. */
+    fun useFallback() {
+        runCatching { session?.close() }
+        session = null
+        runCatching { audio?.stop() }
+        audio = null
+        mode.value = "fallback"
+        state.value = LiveSession.State.READY
+        detail.value = "المسار البديل: تعرف على الكلام + الصوت المختار"
+        said.value = ""
+        val layer = VoiceFallback(
+            context = container.context,
+            container = container,
+            onHeard = { text -> heard.value = text },
+            onReply = { text -> said.value = text },
+            onState = { text -> detail.value = text },
+            onError = { text -> detail.value = text }
+        )
+        fallback = layer
+        layer.start()
+    }
+
+    /** Back to the live path. */
+    fun useLive() {
+        fallback?.stop()
+        fallback = null
+        mode.value = "live"
+        said.value = ""
+        state.value = LiveSession.State.CONNECTING
+        detail.value = ""
+        started = false
+        start()
+    }
 
     fun start() {
         if (started) return
@@ -340,6 +415,8 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
 
     fun stop() {
         running = false
+        fallback?.stop()
+        fallback = null
         runCatching { session?.close() }
         session = null
         runCatching { audio?.stop() }
