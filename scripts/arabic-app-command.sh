@@ -44,6 +44,11 @@ adb exec-out screencap -p > "$OUT/arabic-app-command.png" 2>/dev/null || true
 # run dies before it reaches these checks, and a proof that never runs proves nothing.
 adb logcat -c
 adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op reminder_call_flow > /dev/null 2>&1
+# What the system thinks of the alarm: registered, and for when. A "never fired" verdict without
+# this line cannot tell a missing alarm from a late one.
+sleep 3
+adb shell dumpsys alarm > "$OUT/alarms.txt" 2>&1 || true
+grep -A2 "$PKG" "$OUT/alarms.txt" | head -20 >> "$LOG" || true
 waited=0
 call_line=""
 while [ "$waited" -lt 120 ]; do
