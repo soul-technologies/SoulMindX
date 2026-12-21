@@ -184,7 +184,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             if (android.os.Build.VERSION.SDK_INT < 31 && mode != "offline") {
                 NoticeCard(
-                    title = "التعرف أوفلاين مش متاح على أندرويد 10",
+                    title = "التعرف أوفلاين مش متاح على أندرويد ${android.os.Build.VERSION.RELEASE}",
                     body = "التعرف على الكلام أوفلاين محتاج أندرويد 12 أو أحدث، فالخيار ده مقفول على " +
                         "الموبايل ده. مسار صوت الموبايل والمكالمة المباشرة شغالين."
                 )
