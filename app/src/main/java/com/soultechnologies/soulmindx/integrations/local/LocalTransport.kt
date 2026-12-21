@@ -212,11 +212,30 @@ internal object ModelFiles {
         val dir = File(context.filesDir, "models").apply { mkdirs() }
         val target = File(dir, uriString.hashCode().toString() + ".gguf")
         if (target.isFile && target.length() > 0) return target
+        // Copy to .part and check the byte count against the source: an interrupted copy used to
+        // be accepted as the model forever, and the only way out was picking the file again.
+        val partial = File(dir, target.name + ".part")
         return runCatching {
+            val expected = runCatching {
+                context.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize }
+            }.getOrNull() ?: -1L
             context.contentResolver.openInputStream(uri)?.use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+                partial.outputStream().use { output -> input.copyTo(output) }
             }
-            target.takeIf { it.isFile && it.length() > 0 }
+            val written = partial.length()
+            if (written <= 0 || (expected > 0 && written != expected)) {
+                partial.delete()
+                AppLogger.warn(
+                    "ModelFiles",
+                    "Model copy incomplete ($written of $expected bytes), discarded"
+                )
+                return null
+            }
+            if (!partial.renameTo(target)) {
+                partial.delete()
+                return null
+            }
+            target
         }.onFailure { AppLogger.warn("ModelFiles", "Could not copy the model into app storage", it) }.getOrNull()
     }
 
