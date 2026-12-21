@@ -282,22 +282,10 @@ class ConversationViewModel(
                     is ChatEvent.AssistantTurn -> Unit
                     is ChatEvent.Done -> {
                         _streamState.value = StreamState()
-                        // A local model given tools that calls none answered in words. Say so on
-                        // the reply instead of letting it look like the app ignored him.
-                        val noToolNote = if (provider == ProviderKind.ON_DEVICE &&
-                            toolActivities.isEmpty() && registry.specs().isNotEmpty()
-                        ) {
-                            "\n\n_" + t(
-                                "This local model answered in words and called no tool. " +
-                                    "Small on-device models often cannot use tools; switch to Gemini to make the app act."
-                            ) + "_"
-                        } else {
-                            ""
-                        }
                         repo.addMessage(
                             sessionId = sessionId,
                             role = MessageRole.ASSISTANT,
-                            text = accumulatedText.toString().ifBlank { "(No response text returned.)" } + noToolNote,
+                            text = accumulatedText.toString().ifBlank { "(No response text returned.)" },
                             thinking = accumulatedThinking.toString(),
                             thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
                             latencyMs = System.currentTimeMillis() - startedAt,
