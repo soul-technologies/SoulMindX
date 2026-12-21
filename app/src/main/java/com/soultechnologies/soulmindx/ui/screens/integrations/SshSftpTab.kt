@@ -1,5 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
 
+import com.soultechnologies.soulmindx.ui.i18n.t
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,9 +91,9 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp)) {
-                    Text("SSH & SFTP Client (JSch)", style = MaterialTheme.typography.titleMedium)
+                    Text(t("SSH & SFTP Client (JSch)"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Password or Ed25519/RSA private key auth stored encrypted in KeyVault with SHA-256 host key pinning.",
+                        t("Password or Ed25519/RSA private key auth stored encrypted in KeyVault with SHA-256 host key pinning."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -103,7 +104,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add SSH / SFTP host")
+                        Text(t("Add SSH / SFTP host"))
                     }
                 }
             }
@@ -121,32 +122,32 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(
-                                if (profile.pinnedHostFingerprintSha256.isNotBlank()) "Host key pinned (SHA-256)"
-                                else "Host key not pinned yet",
+                                if (profile.pinnedHostFingerprintSha256.isNotBlank()) t("Host key pinned (SHA-256)")
+                                else t("Host key not pinned yet"),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (profile.pinnedHostFingerprintSha256.isNotBlank()) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.tertiary
                             )
                         }
                         IconButton(onClick = { viewModel.deleteSshProfile(profile.id) }) {
-                            Icon(Icons.Default.DeleteOutline, "Delete SSH profile", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.DeleteOutline, t("Delete SSH profile"), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { viewModel.testSshProfile(profile) }) {
                             Icon(Icons.Default.VerifiedUser, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Test")
+                            Text(t("Test"))
                         }
                         OutlinedButton(onClick = { execTarget = profile }) {
                             Icon(Icons.Default.Terminal, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("SSH")
+                            Text(t("SSH"))
                         }
                         OutlinedButton(onClick = { viewModel.openSftpDirectory(profile) }) {
                             Icon(Icons.Default.FolderOpen, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("SFTP")
+                            Text(t("SFTP"))
                         }
                     }
                 }
@@ -160,13 +161,13 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("SFTP: ${activeSftpProfile.name}", style = MaterialTheme.typography.titleSmall)
+                                Text(t("SFTP") + ": ${activeSftpProfile.name}", style = MaterialTheme.typography.titleSmall)
                                 Text(sftp.currentPath, style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                             }
                             TextButton(onClick = {
                                 val parent = sftp.currentPath.substringBeforeLast('/', "/").ifBlank { "/" }
                                 viewModel.openSftpDirectory(activeSftpProfile, parent)
-                            }) { Text("Up") }
+                            }) { Text(t("Up")) }
                             IconButton(onClick = {
                                 uploadProfile = activeSftpProfile
                                 uploadPicker.launch(arrayOf("*/*"))
@@ -175,9 +176,9 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                             }
                         }
                         if (sftp.isBusy) {
-                            Text("Loading directory…", style = MaterialTheme.typography.bodySmall)
+                            Text(t("Loading directory…"), style = MaterialTheme.typography.bodySmall)
                         } else if (sftp.entries.isEmpty()) {
-                            Text("(empty folder)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(t("(empty folder)"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -225,7 +226,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
             item {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Last SSH Output", style = MaterialTheme.typography.labelLarge)
+                        Text(t("Last SSH Output"), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(4.dp))
                         Text(out, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
@@ -247,15 +248,15 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Add SSH / SFTP Host") },
+            title = { Text(t("Add SSH / SFTP Host")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Profile name") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text(t("Profile name")) }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedTextField(host, { host = it }, label = { Text("Host / IP") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(port, { port = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.width(84.dp))
+                        OutlinedTextField(host, { host = it }, label = { Text(t("Host / IP")) }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(port, { port = it }, label = { Text(t("Port")) }, singleLine = true, modifier = Modifier.width(84.dp))
                     }
-                    OutlinedTextField(username, { username = it }, label = { Text("Username") }, singleLine = true)
+                    OutlinedTextField(username, { username = it }, label = { Text(t("Username")) }, singleLine = true)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SshAuthType.entries.forEach { t ->
                             FilterChip(selected = authType == t, onClick = { authType = t }, label = { Text(t.label) })
@@ -265,7 +266,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                         OutlinedTextField(
                             password,
                             { password = it },
-                            label = { Text("Password (encrypted)") },
+                            label = { Text(t("Password (encrypted)")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true
                         )
@@ -273,18 +274,18 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                         OutlinedTextField(
                             privateKey,
                             { privateKey = it },
-                            label = { Text("Private key PEM (encrypted)") },
+                            label = { Text(t("Private key PEM (encrypted)")) },
                             minLines = 3
                         )
                         OutlinedTextField(
                             passphrase,
                             { passphrase = it },
-                            label = { Text("Key passphrase (optional)") },
+                            label = { Text(t("Key passphrase (optional)")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true
                         )
                     }
-                    OutlinedTextField(remoteBase, { remoteBase = it }, label = { Text("Initial SFTP path") }, singleLine = true)
+                    OutlinedTextField(remoteBase, { remoteBase = it }, label = { Text(t("Initial SFTP path")) }, singleLine = true)
                 }
             },
             confirmButton = {
@@ -304,12 +305,12 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
         var cmd by remember(profile) { mutableStateOf("uname -a && ls -la") }
         AlertDialog(
             onDismissRequest = { execTarget = null },
-            title = { Text("Run SSH on ${profile.name}") },
+            title = { Text(t("Run SSH on") + " " + profile.name) },
             text = {
                 OutlinedTextField(
                     value = cmd,
                     onValueChange = { cmd = it },
-                    label = { Text("Remote command") },
+                    label = { Text(t("Remote command")) },
                     minLines = 2,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -328,7 +329,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
         val changed = prompt.previousFingerprint != null
         AlertDialog(
             onDismissRequest = viewModel::dismissHostKeyPrompt,
-            title = { Text(if (changed) "WARNING: Host Key Changed!" else "Trust SSH Host Key?") },
+            title = { Text(if (changed) t("WARNING: Host Key Changed!") else t("Trust SSH Host Key?")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -347,7 +348,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                     Text(if (changed) "Replace Pin" else "Trust & Pin")
                 }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismissHostKeyPrompt) { Text("Reject") } }
+            dismissButton = { TextButton(onClick = viewModel::dismissHostKeyPrompt) { Text(t("Reject")) } }
         )
     }
 }
