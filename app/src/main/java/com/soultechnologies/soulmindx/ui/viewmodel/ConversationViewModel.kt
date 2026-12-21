@@ -39,7 +39,9 @@ data class StreamState(
     val text: String = "",
     val thinking: String = "",
     val elapsedMs: Long = 0L,
-    val tools: List<ToolActivity> = emptyList()
+    val tools: List<ToolActivity> = emptyList(),
+    /** "Loading model", "Processing conversation", "Generating" - what the engine is doing now. */
+    val status: String = ""
 )
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
@@ -223,6 +225,15 @@ class ConversationViewModel(
             val registry = container.builtinTools.build(projectFolder, currentSettings.permissionMode)
             _streamState.value = StreamState(isStreaming = true, sessionId = sessionId)
 
+            // The on-device engine reports its own stages, so a long load is never a blank wait.
+            val statusWatch = launch {
+                container.localTransport.status.collect { stage ->
+                    if (_streamState.value.isStreaming) {
+                        _streamState.value = _streamState.value.copy(status = stage)
+                    }
+                }
+            }
+            try {
             container.chatEngine.run(
                 AiRequestConfig(
                     kind = provider,
@@ -307,6 +318,9 @@ class ConversationViewModel(
                         _snackbar.tryEmit(event.message)
                     }
                 }
+            }
+            } finally {
+                statusWatch.cancel()
             }
         }
     }
