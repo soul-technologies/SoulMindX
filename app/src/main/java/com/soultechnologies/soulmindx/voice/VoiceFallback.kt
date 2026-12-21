@@ -116,7 +116,13 @@ class VoiceFallback(
 
     private fun listen() {
         if (!listening) return
-        ensureRecognizer()
+        // Creating and starting a recogniser off the main thread gives ERROR_CLIENT with no
+        // callback at all, so both happen on the main looper.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post { listen() }
+            return
+        }
+        val fresh = ensureRecognizer()
         onState("بسمع… اتكلم")
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -127,8 +133,15 @@ class VoiceFallback(
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
             }
         }
-        runCatching { recognizer?.startListening(intent) }
-            .onFailure { onError("مش قادر أشغّل الميكروفون: ${it.message}") }
+        val start = { runCatching { recognizer?.startListening(intent) }
+            .onFailure { onError("مش قادر أشغّل الميكروفون: ${it.message}") } }
+        if (fresh) {
+            // A just-created recogniser is not bound to its service yet, and a start that lands
+            // in that window is refused as a client error. Give the binding a moment.
+            main.postDelayed({ if (listening) start() }, 250)
+        } else {
+            start()
+        }
     }
 
     private val listener = object : RecognitionListener {
@@ -279,8 +292,9 @@ class VoiceFallback(
     }
 
     /** One recogniser at a time: the on-device one where the offline path asked for it. */
-    private fun ensureRecognizer() {
-        if (recognizer != null) return
+    /** Returns true when a new recogniser was just created and is not bound yet. */
+    private fun ensureRecognizer(): Boolean {
+        if (recognizer != null) return false
         recognizer = if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31) {
             runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
                 .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
@@ -288,6 +302,7 @@ class VoiceFallback(
             SpeechRecognizer.createSpeechRecognizer(context)
         }
         recognizer?.setRecognitionListener(listener)
+        return true
     }
 
     private fun relisten(delayMs: Long) {
