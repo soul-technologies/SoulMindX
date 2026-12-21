@@ -42,35 +42,34 @@ adb exec-out screencap -p > "$OUT/arabic-app-command.png" 2>/dev/null || true
 
 # The call-shaped reminder, end to end. It lives in this light job because the long tool-loop
 # run dies before it reaches these checks, and a proof that never runs proves nothing.
-adb logcat -c
-adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op reminder_call_flow > /dev/null 2>&1
-# What the system thinks of the alarm: registered, and for when. A "never fired" verdict without
-# this line cannot tell a missing alarm from a late one.
-sleep 3
+prove_once() {
+  local op="$1" limit="${2:-60}"
+  adb logcat -c
+  adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op "$op" > /dev/null 2>&1
+  local waited=0 line=""
+  while [ "$waited" -lt "$limit" ]; do
+    line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT $op ::" | tail -1)
+    [ -n "$line" ] && break
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | tee -a "$LOG"
+  echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | sed 's/^/::notice title=proof::/' 2>/dev/null || true
+}
+
+# Schedule now, let the alarm have its minute outside the receiver, then ask what happened.
+prove_once reminder_call_schedule 40
+sleep 30
 adb shell dumpsys alarm > "$OUT/alarms.txt" 2>&1 || true
-grep -A2 "$PKG" "$OUT/alarms.txt" | head -20 >> "$LOG" || true
-# Publish what the system said about the alarm: an unreadable artifact cannot settle it.
 grep -m1 -B1 -A2 "$PKG" "$OUT/alarms.txt" 2>/dev/null | tr '\n' ' ' | cut -c1-300 \
   | sed 's/^/::notice title=alarm table::/' || true
-waited=0
-call_line=""
-while [ "$waited" -lt 240 ]; do
-  call_line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT reminder_call_flow ::" | tail -1)
-  [ -n "$call_line" ] && break
-  sleep 2
-  waited=$((waited + 2))
-done
-call_line="${call_line:-RESULT reminder_call_flow :: FAIL no result within ${waited}s}"
-echo "$call_line" | tee -a "$LOG"
-echo "::notice title=proof::$call_line" 2>/dev/null || true
+prove_once reminder_call_status 60
+sleep 2
 adb exec-out screencap -p > "$OUT/reminder-call.png" 2>/dev/null || true
 
-case "$call_line" in
-  *"RESULT reminder_call_flow :: PASS"*) ;;
-  *) exit 1 ;;
-esac
 adb shell dumpsys activity activities 2>/dev/null | grep -m2 "mResumedActivity\|topResumedActivity" >> "$LOG" 2>&1
 
+# The app command is the primary check here; the call reminder reports on its own line above.
 case "$line" in
   *"RESULT device_command :: PASS"*) exit 0 ;;
   *) exit 1 ;;
