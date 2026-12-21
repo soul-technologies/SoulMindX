@@ -173,9 +173,14 @@ class VoiceFallback(
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                     stopWith("إذن الميكروفون مش ممنوح، فمفيش صوت داخل. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
                 SpeechRecognizer.ERROR_CLIENT ->
+                    // The service is installed - that was checked before listening started - but it
+                    // refused this request. That is a settings problem on the phone, so say which
+                    // setting, and say what still works right now.
                     retryOrStop(
-                        "خدمة التعرف على الكلام رفضت الطلب. ده بيحصل لو الخدمة مش متسطبة أو " +
-                            "مقفولة على الموبايل، أو لو الموبايل مشغّل خدمة كلام تانية."
+                        "خدمة التعرف على الكلام متسطبة بس رفضت الطلب. اتأكد إن تطبيق جوجل مش متقفّل " +
+                            "وإن خدمة الكلام شغالة: إعدادات أندرويد ← Apps ← Google ← شيل الوقف، " +
+                            "وبعدها System ← Languages & input ← Voice input. " +
+                            "وتقدر تكتب رسالتك تحت بدل ما تتكلم، والمكالمة هتكمل عادي."
                     )
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                     retryOrStop("خدمة التعرف على الكلام مشغولة بتطبيق تاني.")
@@ -190,6 +195,23 @@ class VoiceFallback(
                     retryOrStop("التعرف على الكلام وقف بخطأ ($error).")
             }
         }
+    }
+
+    /**
+     * A turn he typed instead of spoke.
+     *
+     * A phone with no working recogniser used to leave him stuck on a call screen he could not
+     * talk to. Typing goes down the same path a spoken sentence does - same history, same model,
+     * same spoken reply - so the call still works when the speech service does not.
+     */
+    fun submitTyped(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        stopped = false
+        listening = false
+        runCatching { recognizer?.stopListening() }
+        onHeard(clean)
+        answer(clean)
     }
 
     private fun answer(text: String) {
