@@ -146,7 +146,8 @@ object ReminderParser {
         if (tokens.isEmpty() || norm(tokens[0]) != "بعد") return null
         if (tokens.size < 2) return null
         var index = 1
-        var amountValue = amount(tokens[index]) ?: return null
+        val amountToken = tokens[index]
+        var amountValue = amount(amountToken) ?: return null
         var unitToken: String? = null
         index++
         if (norm(tokens.getOrNull(index - 1) ?: "") == "نص" || norm(tokens.getOrNull(index - 1) ?: "") == "نصف") {
@@ -160,12 +161,13 @@ object ReminderParser {
         // "بعد ساعتين" and "بعد ساعة" name the unit instead of counting it.
         var unit = minutesFor(norm(unitToken ?: ""))
         if (unit == null) {
-            val asUnit = minutesFor(norm(tokens.getOrNull(index - 1) ?: ""))
+            // The amount word was the unit itself: "بعد ساعتين", "بعد يوم", "بعد أسبوع".
+            val asUnit = minutesFor(norm(amountToken))
             if (asUnit != null) {
                 unit = asUnit
-                unitToken = tokens.getOrNull(index - 1)
+                unitToken = amountToken
                 index -= 1
-                if (norm(unitToken ?: "") == "ساعتين") amountValue = 2.0
+                if (norm(amountToken) == "ساعتين") amountValue = 2.0
             }
         }
         unit ?: return null
