@@ -43,6 +43,22 @@ jobs:
           set -o pipefail
           ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin --no-daemon --stacktrace 2>&1 | tee compile.log
 
+      # The Arabic resolution and the reminder sentence are decided by plain Kotlin, so they can
+      # be checked on every push instead of waiting for the emulator proof.
+      - name: The Arabic resolution and reminder sentences, on the JVM
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest --no-daemon \
+            --tests "*DeviceFastPathChoiceTest*" \
+            --tests "*ReminderParserTest*" 2>&1 | tee unit.log
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            grep -h -A3 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null \
+              | tr '\n' ' ' | fold -w 400 | sed 's/^/::error title=unit test::/'
+            grep -m3 -E "FAILED|tests completed" unit.log | sed 's/^/::error title=unit test::/'
+          fi
+          exit "$status"
+
       # The job log is not readable without a token, so the first error is also written to a
       # commit status, which is public: one line is enough to know what to fix.
       - name: Publish the first compile error as a commit status
