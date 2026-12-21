@@ -132,7 +132,9 @@ object DeviceFastPath {
     internal fun chooseApp(target: String, apps: List<Pair<String, String>>): AppChoice? {
         val wanted = normalize(target)
         if (wanted.isEmpty()) return null
-        val keywords = ALIASES[wanted].orEmpty() + wanted
+        // "الإعدادات" and "اعدادات" are the same word once the article is off.
+        val bare = wanted.removePrefix("ال").ifEmpty { wanted }
+        val keywords = (ALIASES[wanted].orEmpty() + ALIASES[bare].orEmpty() + listOf(wanted, bare)).distinct()
 
         fun matches(name: String): Boolean =
             normalize(name) == wanted || keywords.any { normalize(name).contains(normalize(it)) }
