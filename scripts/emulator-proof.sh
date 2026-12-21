@@ -183,6 +183,33 @@ if grep -q "reminder_calls" "$OUT/notifications.txt"; then
   echo "reminder call channel present in the system notification dump" | tee -a "$OUT/0-setup.txt"
 fi
 
+# Screenshots of the three screens a person looks at first. They land in the evidence folder,
+# and the proof workflow attaches them to the newest release, so there is a plain public link
+# instead of an artifact behind a login.
+shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
+MAIN="$PKG/com.soultechnologies.soulmindx.MainActivity"
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 5
+shot home
+# The app is singleTask, so an extra only counts when the activity is created: force-stop it
+# first, otherwise every screenshot would be the screen that was already open.
+adb shell am start -S -n "$MAIN" --ei settings_tab 5 > /dev/null 2>&1
+sleep 6
+shot about
+adb shell am start -S -n "$MAIN" --ei settings_tab 6 > /dev/null 2>&1
+sleep 6
+shot reminders
+ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
+
+# The three restarts above can drop the accessibility binding, so put it back before the
+# screen proofs that need it.
+adb shell settings put secure enabled_accessibility_services "$SVC"
+sleep 5
+for i in $(seq 1 20); do
+  adb shell dumpsys accessibility 2>/dev/null | grep -q "Bound services:{.*AppControlService" && break
+  sleep 1
+done
+
 # The screen proofs need a real screen in front of the app. Dismiss anything left over from
 # the earlier ops (an ANR dialog would otherwise be what gets tapped), then open Settings.
 adb shell input keyevent KEYCODE_BACK
@@ -204,24 +231,6 @@ done
 sleep 2
 prove screen_read_lock
 prove lock_off
-
-# Screenshots of the three screens a person looks at first. They land in the evidence folder,
-# and the proof workflow attaches them to the newest release, so there is a plain public link
-# instead of an artifact behind a login.
-shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
-MAIN="$PKG/com.soultechnologies.soulmindx.MainActivity"
-adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
-sleep 5
-shot home
-# The app is singleTask, so an extra only counts when the activity is created: force-stop it
-# first, otherwise every screenshot would be the screen that was already open.
-adb shell am start -S -n "$MAIN" --ei settings_tab 5 > /dev/null 2>&1
-sleep 6
-shot about
-adb shell am start -S -n "$MAIN" --ei settings_tab 6 > /dev/null 2>&1
-sleep 6
-shot reminders
-ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
 kill "$MOCK_PID" 2>/dev/null || true
 echo "overall: $([ "$fail" -eq 0 ] && echo PASS || echo FAIL)" | tee -a "$OUT/proofs.txt"
