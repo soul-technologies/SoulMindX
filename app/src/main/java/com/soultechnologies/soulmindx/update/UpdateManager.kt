@@ -101,6 +101,12 @@ class UpdateManager(private val context: Context) {
     suspend fun download(release: Release): State = withContext(Dispatchers.IO) {
         _state.value = State.Downloading(release, 0)
         val dir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Old downloads and dead partials used to pile up in the cache for good.
+        runCatching {
+            dir.listFiles()
+                ?.filter { it.name != release.apkName && (it.name.endsWith(".part") || it.name.endsWith(".apk")) }
+                ?.forEach { it.delete() }
+        }
         val target = File(dir, release.apkName)
         val partial = File(dir, "${release.apkName}.part")
         runCatching {
