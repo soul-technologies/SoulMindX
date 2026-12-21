@@ -317,6 +317,16 @@ fun ConversationScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.Start
                             ) {
+                                // What the on-device engine is doing, instead of a blank wait.
+                                if (streamState.status.isNotBlank() && streamState.thinking.isBlank()) {
+                                    Text(
+                                        text = t(streamState.status),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.testTag("engine_stage")
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                }
                                 if (streamState.thinking.isNotBlank()) {
                                     ThinkingAccordion(
                                         thinking = streamState.thinking,
@@ -334,7 +344,9 @@ fun ConversationScreen(
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         Text(
-                                            text = streamState.text.ifBlank { t("Generating response…") },
+                                            text = streamState.text.ifBlank {
+                                                t(streamState.status).ifBlank { t("Generating response…") }
+                                            },
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Spacer(Modifier.height(8.dp))
