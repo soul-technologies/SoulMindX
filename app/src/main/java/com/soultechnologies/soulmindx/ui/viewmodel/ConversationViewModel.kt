@@ -205,6 +205,17 @@ class ConversationViewModel(
             // The phone answers a device command itself, so "افتح فيسبوك" opens Facebook even on
             // a model that cannot call tools. Same approval gate as any other tool call.
             val command = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(container.context, text)
+            // He reads this log to understand his own app, so the fast path says what it decided:
+            // a silent null is indistinguishable from code that never ran.
+            AppLogger.info(
+                "FastPath",
+                if (command == null) {
+                    "no match for \"${text.take(80)}\": handing the sentence to the model"
+                } else {
+                    "matched ${command.name} -> ${command.target}" +
+                        (if (command.candidates.isEmpty()) "" else " (asking between ${command.candidates.joinToString(", ")})")
+                }
+            )
             if (command != null) {
                 val decision = container.toolApproval.gate(
                     currentSettings.permissionMode,
