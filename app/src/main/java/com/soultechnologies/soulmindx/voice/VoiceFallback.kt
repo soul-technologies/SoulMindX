@@ -43,7 +43,9 @@ class VoiceFallback(
     private val onState: (String) -> Unit,
     private val onError: (String) -> Unit,
     /** Called when listening has stopped for good: the reason, and the call needs his tap. */
-    private val onStopped: (String) -> Unit = {}
+    private val onStopped: (String) -> Unit = {},
+    /** Called just before the microphone opens: the screen drops the keyboard and the caret. */
+    private val onBeforeListen: () -> Unit = {}
 ) {
 
     private val main = Handler(Looper.getMainLooper())
@@ -57,6 +59,10 @@ class VoiceFallback(
     /** 0 = Arabic, 1 = the phone's language, 2 = no language at all. */
     private var languageAttempt = 0
     private var focusWaits = 0
+    /** The last error code the service gave, and the language we asked it for: both go in the
+     * one diagnostic line, so a refusal can be identified instead of guessed at. */
+    private var lastErrorCode = -1
+    private var languageAsked = "ar-EG"
 
     /** Set by stop(): nothing may open the microphone again after he closed the call. */
     @Volatile
@@ -143,6 +149,9 @@ class VoiceFallback(
             return
         }
         focusWaits = 0
+        // A speech service refuses the request when our window is not the focused one, and an
+        // open keyboard holds that focus. Both go before the microphone opens.
+        clearKeyboardAndFocus()
         val fresh = ensureRecognizer()
         onState("بسمع… اتكلم")
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -153,11 +162,15 @@ class VoiceFallback(
             languageAttempt.let { attempt ->
                 when (attempt) {
                     0 -> {
+                        languageAsked = "ar-EG"
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
                         putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
                     }
-                    1 -> putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
-                    else -> Unit
+                    1 -> {
+                        languageAsked = java.util.Locale.getDefault().toLanguageTag()
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageAsked)
+                    }
+                    else -> languageAsked = "none"
                 }
             }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
@@ -176,7 +189,12 @@ class VoiceFallback(
         }
     }
 
-    /** What a failure report adds: which context and which thread the recogniser was used with. */
+    /**
+     * The one line every failure carries: the error code, the recognition service Android
+     * resolved, the language we asked for, and whether our window had focus at the moment of the
+     * call. Those four facts separate a refused service from a refused language from a lost
+     * window, without another round of guessing.
+     */
     private fun diagnostic(): String {
         val kind = when {
             context is android.app.Activity -> "Activity"
@@ -184,7 +202,52 @@ class VoiceFallback(
             else -> context.javaClass.simpleName
         }
         val main = if (Looper.myLooper() == Looper.getMainLooper()) "main" else "off-main"
-        return " [ctx=$kind, thread=$main]"
+        val activity = context as? android.app.Activity
+        val focus = when {
+            activity == null -> "no-activity"
+            activity.hasWindowFocus() -> "true"
+            else -> "false"
+        }
+        return " [code=$lastErrorCode, svc=${recognitionService()}, lang=$languageAsked, " +
+            "focus=$focus, ctx=$kind, thread=$main]"
+    }
+
+    /** Which recognition service Android resolved, and how many others are installed. */
+    private fun recognitionService(): String {
+        val chosen = runCatching {
+            android.provider.Settings.Secure.getString(
+                context.contentResolver,
+                "voice_recognition_service"
+            )
+        }.getOrNull()
+        val installed = runCatching {
+            context.packageManager.queryIntentServices(
+                Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0
+            ).mapNotNull { info -> info.serviceInfo?.let { "${it.packageName}/${it.name}" } }
+        }.getOrNull().orEmpty()
+        val resolved = chosen?.takeIf { it.isNotBlank() }
+            ?: installed.firstOrNull()
+            ?: "none"
+        return if (installed.size > 1) "$resolved(+${installed.size - 1})" else resolved
+    }
+
+    /**
+     * Give up the keyboard and the caret before listening. Without this the IME keeps the window
+     * focus, and a service that requires it refuses every request - which looks like a dead
+     * recogniser rather than a focused text field.
+     */
+    private fun clearKeyboardAndFocus() {
+        runCatching { onBeforeListen() }
+        val activity = context as? android.app.Activity ?: return
+        runCatching {
+            val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+                as? android.view.inputmethod.InputMethodManager
+            val view = activity.currentFocus
+            if (view != null) {
+                imm?.hideSoftInputFromWindow(view.windowToken, 0)
+                view.clearFocus()
+            }
+        }
     }
 
     private val listener = object : RecognitionListener {
@@ -218,6 +281,7 @@ class VoiceFallback(
         }
 
         override fun onError(error: Int) {
+            lastErrorCode = error
             if (!listening) return
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
@@ -380,8 +444,19 @@ class VoiceFallback(
         main.postDelayed({ if (listening) listen() }, delayMs)
     }
 
-    private companion object {
+    companion object {
         const val MAX_RETRIES = 2
+
+        /**
+         * Android's own voice input, as a last resort: a phone whose in-app recogniser refuses
+         * still has the system's voice entry, so a refusal is never a dead end on the call screen.
+         */
+        fun systemVoiceIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم وأنا هسمعك")
+        }
     }
 
     private fun resumeListening() {
