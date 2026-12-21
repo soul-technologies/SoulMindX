@@ -33,12 +33,14 @@ object AppLogger {
     }
 
     fun warn(tag: String, message: String, error: Throwable? = null) {
-        Log.w(tag, message, error)
+        // The throwable itself is never handed to logcat: its message and stack can carry a URL
+        // with an API key in it, which the string redaction below would not reach.
+        Log.w(tag, redactSecrets(message) + describe(error))
         record(LogLevel.WARN, tag, message, error?.message)
     }
 
     fun error(tag: String, message: String, error: Throwable? = null) {
-        Log.e(tag, message, error)
+        Log.e(tag, redactSecrets(message) + describe(error))
         record(LogLevel.ERROR, tag, message, error?.message)
     }
 
@@ -53,6 +55,14 @@ object AppLogger {
         _entries.update { current ->
             (listOf(entry) + current).take(MAX_ENTRIES)
         }
+    }
+
+    /** What to log about a failure: its type and a redacted message, never the stack trace. */
+    private fun describe(error: Throwable?): String {
+        if (error == null) return ""
+        val message = redactSecrets(error.message.orEmpty())
+        val type = error.javaClass.simpleName
+        return if (message.isBlank()) " | $type" else " | $type: $message"
     }
 
     private fun redactSecrets(text: String): String = text
