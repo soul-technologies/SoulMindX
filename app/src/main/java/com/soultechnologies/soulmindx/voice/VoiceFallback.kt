@@ -54,6 +54,9 @@ class VoiceFallback(
     private var listening = false
     private var job: Job? = null
     private var retries = 0
+    /** 0 = Arabic, 1 = the phone's language, 2 = no language at all. */
+    private var languageAttempt = 0
+    private var focusWaits = 0
 
     /** Set by stop(): nothing may open the microphone again after he closed the call. */
     @Volatile
@@ -122,12 +125,41 @@ class VoiceFallback(
             main.post { listen() }
             return
         }
+        // The microphone permission is checked at the moment of listening, not only when the
+        // screen opened: a permission revoked in between otherwise shows up as a service refusal.
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.RECORD_AUDIO
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            stopWith("إذن الميكروفون مش ممنوح دلوقتي. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
+            return
+        }
+        // A speech service can refuse while our activity is not the one in front - a dialog, the
+        // keyboard, or an overlay on MIUI. Wait for the window instead of starting into that.
+        val activity = context as? android.app.Activity
+        if (activity != null && !activity.hasWindowFocus() && focusWaits < 8) {
+            focusWaits++
+            main.postDelayed({ if (listening) listen() }, 400)
+            return
+        }
+        focusWaits = 0
         val fresh = ensureRecognizer()
         onState("بسمع… اتكلم")
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+            // The language steps down when the service refuses it: ar-EG first, then the phone's
+            // own language, then no language at all and let the service choose. A service with no
+            // Arabic pack refuses ar-EG outright, which is what looked like a dead recogniser.
+            languageAttempt.let { attempt ->
+                when (attempt) {
+                    0 -> {
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+                    }
+                    1 -> putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+                    else -> Unit
+                }
+            }
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             if (offlineOnly) {
                 putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
@@ -196,16 +228,22 @@ class VoiceFallback(
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
                     stopWith("إذن الميكروفون مش ممنوح، فمفيش صوت داخل. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
-                SpeechRecognizer.ERROR_CLIENT ->
-                    // The service is installed - that was checked before listening started - but it
-                    // refused this request. That is a settings problem on the phone, so say which
-                    // setting, and say what still works right now.
-                    retryOrStop(
-                        "خدمة التعرف على الكلام متسطبة بس رفضت الطلب. اتأكد إن تطبيق جوجل مش متقفّل " +
-                            "وإن خدمة الكلام شغالة: إعدادات أندرويد ← Apps ← Google ← شيل الوقف، " +
-                            "وبعدها System ← Languages & input ← Voice input. " +
-                            "وتقدر تكتب رسالتك تحت بدل ما تتكلم، والمكالمة هتكمل عادي."
-                    )
+                SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
+                SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> stepDownLanguage()
+                SpeechRecognizer.ERROR_CLIENT -> {
+                    // Some stacks report a refused language as a client error, so the next language
+                    // down is tried before this is treated as a dead service.
+                    if (languageAttempt < 2) {
+                        stepDownLanguage()
+                    } else {
+                        retryOrStop(
+                            "خدمة التعرف على الكلام متسطبة بس رفضت الطلب. اتأكد إن تطبيق جوجل مش متقفّل " +
+                                "وإن خدمة الكلام شغالة: إعدادات أندرويد ← Apps ← Google ← شيل الوقف، " +
+                                "وبعدها System ← Languages & input ← Voice input. " +
+                                "وتقدر تكتب رسالتك تحت بدل ما تتكلم، والمكالمة هتكمل عادي."
+                        )
+                    }
+                }
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
                     retryOrStop("خدمة التعرف على الكلام مشغولة بتطبيق تاني.")
                 SpeechRecognizer.ERROR_NETWORK,
@@ -293,6 +331,22 @@ class VoiceFallback(
         val wait = 1000L shl (retries - 1)
         onState(reason + " بحاول تاني بعد ${wait / 1000} ثانية ($retries/$MAX_RETRIES)")
         relisten(wait)
+    }
+
+    /** Try the next language down; only a refusal at every step is a real failure. */
+    private fun stepDownLanguage() {
+        if (languageAttempt < 2) {
+            languageAttempt++
+            onState(
+                when (languageAttempt) {
+                    1 -> "خدمة الكلام مش بتعرف عربي، بجرّب لغة الموبايل"
+                    else -> "بجرّب من غير تحديد لغة"
+                }
+            )
+            relisten(400)
+        } else {
+            retryOrStop("خدمة التعرف على الكلام رفضت اللغة اللي طلبتها.")
+        }
     }
 
     private fun stopWith(reason: String) {
