@@ -203,6 +203,13 @@ shot reminders
 adb shell am start -S -n "$MAIN" --ei settings_tab 0 --es provider_dialog ON_DEVICE > /dev/null 2>&1
 sleep 6
 shot providers-dialog
+# The same dialog and the home screen in Arabic, so the right to left layout is evidence too.
+adb shell am start -S -n "$MAIN" --es app_language ARABIC > /dev/null 2>&1
+sleep 6
+shot arabic-home
+adb shell am start -S -n "$MAIN" --ei settings_tab 0 --es provider_dialog ON_DEVICE --es app_language ARABIC > /dev/null 2>&1
+sleep 6
+shot arabic-providers-dialog
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
 # The three restarts above can drop the accessibility binding, so put it back before the
