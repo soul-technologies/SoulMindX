@@ -75,6 +75,9 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
     var voice: SpeechVoice
         get() = SpeechVoice.from(preferences.getString("voice", SpeechVoice.GEMINI.key))
         set(value) {
+            // A note about the engine that was speaking a moment ago is not about the voice he
+            // just picked, so choosing a voice clears it instead of leaving a red line behind.
+            lastNote = ""
             preferences.edit().putString("voice", value.key).apply()
         }
 
@@ -297,8 +300,12 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             val result = engine.setLanguage(locale)
             if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) return
         }
-        lastNote = "المحرك اللي مختاره مش بيعرف ينطق اللغة دي. اختار محرك تاني من إعدادات الصوت " +
-            "في أندرويد، أو نزّل بيانات اللغة للمحرك الحالي."
+        // Only the phone engine can be missing a language. Gemini speaks the language or it does
+        // not, and a fallback that ran while Gemini was selected must not blame the phone engine.
+        if (voice == SpeechVoice.PHONE) {
+            lastNote = "محرك الصوت اللي على الموبايل مش بيعرف ينطق اللغة دي. تقدر تختار محرك تاني " +
+                "أو تنزّل بيانات اللغة من إعدادات الصوت في أندرويد."
+        }
     }
 
     private companion object {
