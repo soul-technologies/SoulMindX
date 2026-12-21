@@ -22,6 +22,17 @@ object Lang {
 fun t(english: String): String = if (Lang.isArabic) Arabic[english] ?: english else english
 
 private val Arabic: Map<String, String> = mapOf(
+        "Add a tool without rebuilding the app" to "ضيف أداة من غير ما تعيد بناء التطبيق",
+        "Write the command the tool runs and use {name} for an argument, for example: echo {text}. " to "اكتب الأمر اللي الأداة بتنفذه واستخدم {name} مكان المتغير، مثلاً: echo {text}. ",
+        "Every call still waits for your tap before it runs." to "وكل نداء لسه بيستنى موافقتك قبل ما يشتغل.",
+        "  Add tool" to "  ضيف أداة",
+        "No tools of your own yet. The built-in ones are always there." to "لسه مفيش أدوات خاصة بيك. الأدوات الجاهزة موجودة دايماً.",
+        "Edit" to "تعديل",
+        "New tool" to "أداة جديدة",
+        "Name (lowercase_with_underscores)" to "الاسم (حروف صغيرة وبشرطة سفلية)",
+        "What it does" to "بتعمل إيه",
+        "Arguments schema (JSON)" to "شكل المتغيرات (JSON)",
+        "Command ({argument} placeholders)" to "الأمر (استخدم {argument} مكان المتغيرات)",
         "Chat" to "الشات",
         "Code" to "الكود",
         "Files" to "الملفات",
