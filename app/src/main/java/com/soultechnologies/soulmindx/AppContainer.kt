@@ -70,7 +70,11 @@ class AppContainer(context: Context) {
             appContext,
             SoulMindXDatabase::class.java,
             AppBranding.DATABASE_NAME
-        ).build()
+        )
+            // Chat history is worth less than a launchable app: if a schema change ever lands
+            // without a migration, rebuild the database instead of throwing on every start.
+            .fallbackToDestructiveMigration()
+            .build()
     }
 
     val repository: SoulMindXRepository by lazy {
