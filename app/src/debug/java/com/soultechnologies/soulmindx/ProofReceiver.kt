@@ -480,10 +480,12 @@ class ProofReceiver : BroadcastReceiver() {
             ?: return "FAIL 'open settings' was not understood"
         val launched = open.run()
         if (!launched.contains("فتحت")) return "FAIL open settings said: $launched"
+        // A name that matches nothing must go to the model, not be answered with a dead end.
         val missing = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "open zzznosuchapp")
-            ?: return "FAIL a missing app was not recognised as an open command"
-        val missingResult = missing.run()
-        if (!missingResult.contains("مفيش تطبيق")) return "FAIL missing app said: $missingResult"
+        if (missing != null) {
+            return "FAIL a missing app was still answered locally: ${missing.description}"
+        }
+        val missingResult = "handed to the model"
         val torch = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "شغل الكشاف")
             ?: return "FAIL the torch command was not understood"
         val torchResult = torch.run()
