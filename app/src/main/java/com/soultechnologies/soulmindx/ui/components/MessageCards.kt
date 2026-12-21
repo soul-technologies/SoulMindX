@@ -167,7 +167,8 @@ fun MessageBubble(
             Text(
                 text = t(
                     "This local model answered in words and called no tool. " +
-                        "Small on-device models often cannot use tools; switch to Gemini to make the app act."
+                        "Small on-device models often cannot use tools; switch to Gemini to make the app act. " +
+                        "A small model that does call tools is Qwen 2.5 1.5B - download it in Tools - GGUF."
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
