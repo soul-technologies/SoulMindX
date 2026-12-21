@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soultechnologies.soulmindx.security.AppLockGate
 import com.soultechnologies.soulmindx.security.UnlockBus
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 /**
  * The screen in front of the app while the app lock is on. It asks Android for the
@@ -51,9 +52,9 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("SoulMindX is locked", style = MaterialTheme.typography.headlineSmall)
+            Text(t("SoulMindX is locked"), style = MaterialTheme.typography.headlineSmall)
             Text(
-                message ?: "Confirm it is you to open the app.",
+                message ?: t("Confirm it is you to open the app."),
                 style = MaterialTheme.typography.bodyMedium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 12.dp, bottom = 20.dp)
@@ -62,7 +63,7 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
                 UnlockBus.result.value = null
                 gate?.requestUnlock(onUnlocked = onUnlocked, onUnavailable = { message = it })
             }) {
-                Text("Unlock")
+                Text(t("Unlock"))
             }
         }
     }
