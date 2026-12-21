@@ -14,6 +14,7 @@ import com.soultechnologies.soulmindx.ai.AiRequestConfig
 import com.soultechnologies.soulmindx.ai.ChatEvent
 import com.soultechnologies.soulmindx.ai.ToolRegistry
 import com.soultechnologies.soulmindx.core.MessageRole
+import com.soultechnologies.soulmindx.core.ProviderKind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -51,6 +52,15 @@ class VoiceFallback(
             return
         }
         listening = true
+        // Which engine is answering is on screen, because "on the phone" and "in the cloud" are
+        // different promises: one works offline and costs nothing, the other needs a key.
+        val settings = container.settings.settings.value
+        val where = if (settings.activeProviderKind == ProviderKind.ON_DEVICE) {
+            "الموديل على الموبايل"
+        } else {
+            "الموديل السحابي"
+        }
+        onState("$where · ${settings.activeModel}")
         if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer?.setRecognitionListener(listener)
         listen()
