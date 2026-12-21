@@ -21,6 +21,10 @@ internal class LocalReasoningStream {
 
     fun events(data: String): List<LocalEvent> = buildList {
         val item = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@buildList
+        item["status"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }?.let {
+            add(LocalEvent.Status(it))
+            return@buildList
+        }
         item["thinking"]?.jsonPrimitive?.content?.takeIf { it.isNotEmpty() }?.let {
             // The template separated it: whatever is held belongs to the answer.
             pending.clear()
