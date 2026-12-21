@@ -125,6 +125,11 @@ else
 fi
 adb logcat -d -s llama:V LocalTransport:V LocalNative:V > "$OUT/local-engine.txt" 2>&1 || true
 prove local_thinking
+# The deterministic device commands: this launches Settings on the emulator, so the screenshot
+# below is a phone that acted on the sentence without the model deciding anything.
+prove device_command
+sleep 4
+shot device-command-settings
 prove local_tool_loop
 prove adb_pairing
 prove automation --ei port "$PORT" --es host 10.0.2.2
