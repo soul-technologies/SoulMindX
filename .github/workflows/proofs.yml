@@ -34,8 +34,19 @@ jobs:
 
       # No device needed: the name resolution itself, on the JVM. This is what proves "فيسبوك"
       # means the Facebook package, on any machine, arm64 or not.
-      - name: The Arabic app-name resolution, on the JVM
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --tests "*DeviceFastPathChoiceTest*"
+      - name: The Arabic app-name resolution and the reminder sentence, on the JVM
+        run: |
+          set +e
+          ./gradlew :app:testDebugUnitTest --no-daemon \
+            --tests "*DeviceFastPathChoiceTest*" \
+            --tests "*ReminderParserTest*"
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            # A failing test is unreadable from an artifact, so name it here.
+            grep -h -A3 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null \
+              | tr '\n' ' ' | fold -w 400 | sed 's/^/::error title=unit test::/'
+          fi
+          exit "$status"
 
       - name: Build the debug app
         run: ./gradlew :app:assembleDebug --no-daemon
