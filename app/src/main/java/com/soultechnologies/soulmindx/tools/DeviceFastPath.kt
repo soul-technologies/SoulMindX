@@ -120,58 +120,30 @@ object DeviceFastPath {
         return (2.0 * pairsA.intersect(pairsB).size) / (pairsA.size + pairsB.size)
     }
 
-    private fun openApp(context: Context, text: String, lower: String): Command? {
-        val prefix = listOf("افتح ", "شغل ", "شغّل ", "open ", "launch ", "start ")
-            .firstOrNull { lower.startsWith(it) } ?: return null
-        var target = text.substring(prefix.length).trim()
-        listOf(" التطبيق", " app", " application").forEach { suffix ->
-            if (target.lowercase().endsWith(suffix)) target = target.dropLast(suffix.length).trim()
-        }
-        if (target.isEmpty()) return null
-        // Settings toggles start with the same verb and are handled further down.
-        val toggles = listOf("الواي", "wifi", "البلوتوث", "bluetooth", "الفلاش", "الكشاف", "flashlight", "الصوت")
-        if (toggles.any { target.lowercase().contains(it) }) return null
+    /** What a sentence resolved to: one app, or a short list when it is ambiguous. */
+    data class AppChoice(val label: String, val packageName: String, val candidates: List<String>)
 
+    /**
+     * Picks the app a name means, out of the installed ones, with no Android dependency so the
+     * resolution can be tested on its own. Returns null when nothing is close, which is the
+     * caller's cue to let the model answer the sentence instead of refusing it.
+     */
+    internal fun chooseApp(target: String, apps: List<Pair<String, String>>): AppChoice? {
         val wanted = normalize(target)
         if (wanted.isEmpty()) return null
-        val apps = installedApps(context)
         val keywords = ALIASES[wanted].orEmpty() + wanted
 
-        fun launch(label: String, packageName: String): Command = Command(
-            name = "open_app",
-            description = "فتح تطبيق: $label",
-            target = label,
-            argumentsJson = "{\"target\":\"$label\"}",
-            run = {
-                val intent = context.packageManager.getLaunchIntentForPackage(packageName)
-                if (intent == null) {
-                    "مفيش تطبيق اسمه \"$label\" متسطّب على الموبايل، فمفيش حاجة أفتحها."
-                } else {
-                    runCatching {
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(intent)
-                    }.fold(
-                        onSuccess = { "فتحت $label." },
-                        onFailure = { "مش قادر أفتح $label: ${it.message ?: "خطأ غير معروف"}." }
-                    )
-                }
-            }
-        )
+        fun matches(name: String): Boolean =
+            normalize(name) == wanted || keywords.any { normalize(name).contains(normalize(it)) }
 
-        // Exact label or package first, then the Arabic alias, then a Latin transliteration.
-        val exact = apps.firstOrNull { (label, pkg) ->
-            normalize(label) == wanted || normalize(pkg) == wanted ||
-                keywords.any { normalize(label).contains(normalize(it)) || normalize(pkg).contains(normalize(it)) }
-        }
-        if (exact != null) return launch(exact.first, exact.second)
+        apps.firstOrNull { (label, pkg) -> matches(label) || matches(pkg) }
+            ?.let { return AppChoice(it.first, it.second, emptyList()) }
 
         val latin = transliterate(wanted)
-        val byLatin = apps.firstOrNull { (label, pkg) ->
+        apps.firstOrNull { (label, pkg) ->
             normalize(label).contains(latin) || normalize(pkg).contains(latin)
-        }
-        if (byLatin != null) return launch(byLatin.first, byLatin.second)
+        }?.let { return AppChoice(it.first, it.second, emptyList()) }
 
-        // Nothing exact: rank every app, and ask with a short list rather than refusing.
         val ranked = apps
             .map { (label, pkg) ->
                 val score = maxOf(
@@ -187,46 +159,37 @@ object DeviceFastPath {
             .take(3)
 
         return when {
-            ranked.isEmpty() -> null // nothing close: let the model answer the sentence
-            ranked.size == 1 -> launch(ranked[0].first, ranked[0].second)
-            else -> Command(
-                name = "open_app",
-                description = "فتح تطبيق: $target",
-                target = target,
-                argumentsJson = "{\"target\":\"$target\"}",
-                candidates = ranked.map { it.first },
-                run = {
-                    "تقصد أنهي واحد؟ " + ranked.joinToString("، ") { it.first } +
-                        "\nدوس على الاسم اللي تحت أو اكتبه وأنا أفتحه."
-                }
-            )
+            ranked.isEmpty() -> null
+            ranked.size == 1 -> AppChoice(ranked[0].first, ranked[0].second, emptyList())
+            else -> AppChoice(ranked[0].first, ranked[0].second, ranked.map { it.first })
         }
     }
 
-    private fun torch(context: Context, lower: String): Command? {
-        val words = listOf("الفلاش", "الكشاف", "flashlight", "torch")
-        if (words.none { lower.contains(it) }) return null
-        val on = listOf("شغل", "شغّل", "افتح", "on", "turn on").any { lower.contains(it) }
-        val off = listOf("اقفل", "قفل", "اطفي", "أطفي", "off", "turn off").any { lower.contains(it) }
-        if (!on && !off) return null
-        val wanted = on && !off
+    private fun openApp(context: Context, text: String, lower: String): Command? {
+        val prefix = listOf("افتح ", "شغل ", "شغّل ", "open ", "launch ", "start ")
+            .firstOrNull { lower.startsWith(it) } ?: return null
+        var target = text.substring(prefix.length).trim()
+        listOf(" التطبيق", " app", " application").forEach { suffix ->
+            if (target.lowercase().endsWith(suffix)) target = target.dropLast(suffix.length).trim()
+        }
+        if (target.isEmpty()) return null
+        // Settings toggles start with the same verb and are handled further down.
+        val toggles = listOf("الواي", "wifi", "البلوتوث", "bluetooth", "الفلاش", "الكشاف", "flashlight", "الصوت")
+        if (toggles.any { target.lowercase().contains(it) }) return null
+
+        val apps = installedApps(context)
+        val choice = chooseApp(target, apps) ?: return null
+        val launched = launch(choice.label, choice.packageName)
+        if (choice.candidates.isEmpty()) return launched
         return Command(
-            name = "flashlight",
-            description = if (wanted) "تشغيل الكشاف" else "قفل الكشاف",
-            target = if (wanted) "on" else "off",
-            argumentsJson = "{\"target\":\"${if (wanted) "on" else "off"}\"}",
+            name = "open_app",
+            description = "فتح تطبيق: $target",
+            target = target,
+            argumentsJson = "{\"target\":\"$target\"}",
+            candidates = choice.candidates,
             run = {
-                runCatching {
-                    val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                    val id = manager.cameraIdList.firstOrNull { camera ->
-                        manager.getCameraCharacteristics(camera)
-                            .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-                    } ?: error("الكاميرا الخلفية مش بتدعم كشاف")
-                    manager.setTorchMode(id, wanted)
-                }.fold(
-                    onSuccess = { if (wanted) "شغلت الكشاف." else "قفلت الكشاف." },
-                    onFailure = { "مش قادر أتحكم في الكشاف: ${it.message ?: "خطأ غير معروف"}." }
-                )
+                "تقصد أنهي واحد؟ " + choice.candidates.joinToString("، ") +
+                    "\nدوس على الاسم اللي تحت أو اكتبه وأنا أفتحه."
             }
         )
     }
