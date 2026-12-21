@@ -440,18 +440,28 @@ class ProofReceiver : BroadcastReceiver() {
      * not keep writing into the conversation behind their back.
      */
     private suspend fun localCancel(container: AppContainer, modelPath: String): String {
-        val engine = com.soultechnologies.soulmindx.integrations.local.LocalEngine(container.context)
-        if (!engine.isAvailable()) return "FAIL this build has no inference library for this CPU"
+        // The second copy of the engine is gone; this drives the one the app actually uses.
+        val transport = container.localTransport
+        if (!transport.isAvailable()) return "FAIL this build has no inference library for this CPU"
         if (modelPath.isBlank() || !java.io.File(modelPath).isFile) return "FAIL model file missing at '$modelPath'"
         val counter = java.util.concurrent.atomic.AtomicInteger(0)
+        val config = com.soultechnologies.soulmindx.ai.AiRequestConfig(
+            kind = com.soultechnologies.soulmindx.core.ProviderKind.ON_DEVICE,
+            baseUrl = "",
+            model = "file://$modelPath",
+            apiKey = "",
+            systemPrompt = "Answer briefly.",
+            messages = listOf(
+                com.soultechnologies.soulmindx.ai.AiPromptMessage(
+                    com.soultechnologies.soulmindx.core.MessageRole.USER,
+                    "Count from one to one hundred."
+                )
+            )
+        )
         val job = scope.launch {
-            engine.stream(
-                modelUri = "file://$modelPath",
-                messages = listOf("user" to "Count from one to one hundred."),
-                contextSize = 512,
-                outputTokens = 256,
-                threads = 2,
-            ).collect { counter.incrementAndGet() }
+            transport.stream(config, threads = 2).collect {
+                if (it is com.soultechnologies.soulmindx.ai.AiStreamEvent.Delta) counter.incrementAndGet()
+            }
         }
         val deadline = System.currentTimeMillis() + 40_000
         while (counter.get() == 0 && System.currentTimeMillis() < deadline) kotlinx.coroutines.delay(100)
@@ -617,29 +627,38 @@ class ProofReceiver : BroadcastReceiver() {
      * speed and whether the model actually answered.
      */
     private suspend fun localEngine(container: AppContainer, modelPath: String): String {
-        val engine = com.soultechnologies.soulmindx.integrations.local.LocalEngine(container.context)
-        if (!engine.isAvailable()) return "FAIL this build has no inference library for this CPU"
+        val transport = container.localTransport
+        if (!transport.isAvailable()) return "FAIL this build has no inference library for this CPU"
         if (modelPath.isBlank()) return "FAIL no model path"
         val file = java.io.File(modelPath)
         if (!file.isFile) return "FAIL model file missing at $modelPath"
-        val fit = engine.modelFit(file.length())
+        val fit = transport.fit(container.context, file.length())
         val started = System.currentTimeMillis()
         val text = StringBuilder()
         var tokens = 0
+        val config = com.soultechnologies.soulmindx.ai.AiRequestConfig(
+            kind = com.soultechnologies.soulmindx.core.ProviderKind.ON_DEVICE,
+            baseUrl = "",
+            model = "file://$modelPath",
+            apiKey = "",
+            systemPrompt = "Answer briefly.",
+            messages = listOf(
+                com.soultechnologies.soulmindx.ai.AiPromptMessage(
+                    com.soultechnologies.soulmindx.core.MessageRole.USER,
+                    "Say the word proof."
+                )
+            )
+        )
         val result = runCatching {
-            engine.stream(
-                modelUri = "file://$modelPath",
-                messages = listOf("user" to "Say the word proof."),
-                contextSize = 512,
-                outputTokens = 32,
-                threads = 2,
-            ).collect { piece ->
-                text.append(piece)
-                tokens++
+            transport.stream(config, threads = 2).collect { event ->
+                if (event is com.soultechnologies.soulmindx.ai.AiStreamEvent.Delta) {
+                    text.append(event.text)
+                    tokens++
+                }
             }
         }
         result.exceptionOrNull()?.let { return "FAIL ${it::class.simpleName}: ${it.message}" }
-        val run = engine.lastRun
+        val run = transport.lastRun
         val seconds = (System.currentTimeMillis() - started) / 1000.0
         val produced = text.toString().trim()
         if (produced.isEmpty()) return "FAIL the model produced no text"
