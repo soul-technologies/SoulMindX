@@ -281,8 +281,10 @@ fun ConversationScreen(
                         selected = agent.id == selectedAgentId,
                         onClick = { viewModel.selectAgent(agent.id) },
                         label = {
+                            // The chip reads in his language; the English mode name stays visible
+                            // in Settings, where the same agent is listed with its description.
                             Text(
-                                if (heavyOnPhone) "${agent.name} · تقيل على الموبايل" else agent.name,
+                                if (heavyOnPhone) "${t(agent.name)} · تقيل على الموبايل" else t(agent.name),
                                 maxLines = 1
                             )
                         },
