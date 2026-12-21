@@ -1,5 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
 
+import com.soultechnologies.soulmindx.ui.i18n.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -66,11 +67,11 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("MCP Servers (JSON-RPC 2.0 / SSE)", style = MaterialTheme.typography.titleMedium)
+                        Text(t("MCP Servers (JSON-RPC 2.0 / SSE)"), style = MaterialTheme.typography.titleMedium)
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Connect Streamable HTTP MCP endpoints over HTTPS (or localhost/127.0.0.1). Auth tokens are stored encrypted in KeyVault.",
+                        t("Connect Streamable HTTP MCP endpoints over HTTPS (or localhost/127.0.0.1). Auth tokens are stored encrypted in KeyVault."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -81,7 +82,7 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Add MCP server")
+                        Text(t("Add MCP server"))
                     }
                 }
             }
@@ -90,7 +91,7 @@ fun McpTab(viewModel: IntegrationsViewModel) {
         if (servers.isEmpty()) {
             item {
                 Text(
-                    "No MCP servers configured yet.",
+                    t("No MCP servers configured yet."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -116,14 +117,14 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                                 )
                             }
                             IconButton(onClick = { viewModel.deleteMcpServer(server.id) }) {
-                                Icon(Icons.Default.DeleteOutline, contentDescription = "Delete MCP server", tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Default.DeleteOutline, contentDescription = t("Delete MCP server"), tint = MaterialTheme.colorScheme.error)
                             }
                         }
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = { viewModel.connectMcp(server) }) {
                             Icon(Icons.Default.Refresh, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Connect & discover tools")
+                            Text(t("Connect & discover tools"))
                         }
                     }
                 }
@@ -132,7 +133,7 @@ fun McpTab(viewModel: IntegrationsViewModel) {
 
         if (tools.isNotEmpty()) {
             item {
-                Text("Discovered Tools (${tools.size})", style = MaterialTheme.typography.titleMedium)
+                Text(t("Discovered Tools") + " (${tools.size})", style = MaterialTheme.typography.titleMedium)
             }
             items(tools, key = { "${it.serverId}_${it.name}" }) { tool ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -140,13 +141,13 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(tool.name, style = MaterialTheme.typography.titleSmall, fontFamily = FontFamily.Monospace)
                             Text(
-                                "${tool.serverName} • ${tool.description.ifBlank { "No description" }}",
+                                "${tool.serverName} • ${tool.description.ifBlank { t("No description") }}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { activeTool = tool }) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = "Run MCP tool", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Default.PlayArrow, contentDescription = t("Run MCP tool"), tint = MaterialTheme.colorScheme.primary)
                         }
                     }
                 }
@@ -158,8 +159,8 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Last Tool Output", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-                            TextButton(onClick = viewModel::clearMcpOutput) { Text("Clear") }
+                            Text(t("Last Tool Output"), style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+                            TextButton(onClick = viewModel::clearMcpOutput) { Text(t("Clear")) }
                         }
                         Text(out, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
@@ -177,21 +178,21 @@ fun McpTab(viewModel: IntegrationsViewModel) {
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Add MCP Server") },
+            title = { Text(t("Add MCP Server")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Display name") }, singleLine = true)
-                    OutlinedTextField(url, { url = it }, label = { Text("Endpoint URL") }, singleLine = true)
-                    OutlinedTextField(header, { header = it }, label = { Text("Auth header name") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text(t("Display name")) }, singleLine = true)
+                    OutlinedTextField(url, { url = it }, label = { Text(t("Endpoint URL")) }, singleLine = true)
+                    OutlinedTextField(header, { header = it }, label = { Text(t("Auth header name")) }, singleLine = true)
                     OutlinedTextField(
                         token,
                         { token = it },
-                        label = { Text("Token / API Key (encrypted)") },
+                        label = { Text(t("Token / API Key (encrypted)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Prefix with Bearer", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        Text(t("Prefix with Bearer"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
                         Switch(checked = bearer, onCheckedChange = { bearer = it })
                     }
                 }
@@ -213,11 +214,11 @@ fun McpTab(viewModel: IntegrationsViewModel) {
         var argsJson by remember(tool) { mutableStateOf("{}") }
         AlertDialog(
             onDismissRequest = { activeTool = null },
-            title = { Text("Run ${tool.name}") },
+            title = { Text(t("Run") + " " + tool.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Schema: ${tool.inputSchemaJson.take(260)}",
+                        t("Schema") + ": ${tool.inputSchemaJson.take(260)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -225,7 +226,7 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                     OutlinedTextField(
                         value = argsJson,
                         onValueChange = { argsJson = it },
-                        label = { Text("Arguments (JSON object)") },
+                        label = { Text(t("Arguments (JSON object)")) },
                         minLines = 3,
                         modifier = Modifier.fillMaxWidth()
                     )
