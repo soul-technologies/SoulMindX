@@ -170,7 +170,28 @@ data class ProviderStatus(
  * model, so a reply can never look like it came from an engine it did not come from.
  */
 fun ProviderKind.badge(model: String): String =
-    if (model.isBlank()) displayName else "$displayName · $model"
+    if (model.isBlank()) displayName else "$displayName · ${displayModelName(model)}"
+
+/**
+ * The model as a person reads it.
+ *
+ * A local model is stored as a document reference, and a reference that came back through the
+ * document picker is percent encoded ("raw%3A%2Fstorage%2F..."), so splitting on a slash finds
+ * nothing and the whole URI used to land on the badge. Decode first, then keep the file name.
+ */
+fun displayModelName(model: String): String {
+    val raw = model.trim()
+    if (raw.isEmpty()) return ""
+    if (!raw.startsWith("content://") && !raw.startsWith("file://") &&
+        !raw.startsWith("raw:") && !raw.contains("%2F", ignoreCase = true) &&
+        !raw.contains("%3A", ignoreCase = true)
+    ) return raw
+    val decoded = runCatching {
+        java.net.URLDecoder.decode(raw.replace("+", "%2B"), "UTF-8")
+    }.getOrDefault(raw)
+    val tail = decoded.trimEnd('/').substringAfterLast('/')
+    return tail.ifBlank { "Local model" }
+}
 
 /**
  * The same line, plus the measured speed when this phone's own engine answered. A local run
@@ -178,7 +199,7 @@ fun ProviderKind.badge(model: String): String =
  */
 fun ProviderKind.badge(model: String, tokensPerSecond: Double): String {
     val name = if (this == ProviderKind.ON_DEVICE && model.isNotBlank()) {
-        model.substringAfterLast('/').ifBlank { model }
+        displayModelName(model).ifBlank { model }
     } else {
         model
     }
