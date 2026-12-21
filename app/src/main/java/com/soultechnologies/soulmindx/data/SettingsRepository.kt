@@ -67,6 +67,7 @@ class SettingsRepository(private val context: Context) {
         val APP_LOCK = booleanPreferencesKey("app_lock")
         val AUTO_APPROVE_TOOLS = stringSetPreferencesKey("auto_approve_tools")
         val LANGUAGE = stringPreferencesKey("language")
+        val RECOGNITION_LANGUAGE = stringPreferencesKey("recognition_language")
     }
 
     private val stored: Flow<AppSettings> = context.soulMindXDataStore.data
@@ -105,7 +106,8 @@ class SettingsRepository(private val context: Context) {
                 appLockEnabled = prefs[Keys.APP_LOCK] ?: false,
                 language = runCatching {
                     AppLanguage.valueOf(prefs[Keys.LANGUAGE] ?: AppLanguage.ENGLISH.name)
-                }.getOrDefault(AppLanguage.ENGLISH)
+                }.getOrDefault(AppLanguage.ENGLISH),
+                recognitionLanguage = prefs[Keys.RECOGNITION_LANGUAGE] ?: ""
             )
         }
 
@@ -146,6 +148,15 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateStreaming(enabled: Boolean) = edit { it[Keys.STREAMING] = enabled }
     suspend fun updateAppLock(enabled: Boolean) = edit { it[Keys.APP_LOCK] = enabled }
     suspend fun updateLanguage(language: AppLanguage) = edit { it[Keys.LANGUAGE] = language.name }
+
+    /** The language the recogniser listens for. Empty means follow the app language. */
+    suspend fun updateRecognitionLanguage(language: AppLanguage?) = edit { prefs ->
+        if (language == null) {
+            prefs.remove(Keys.RECOGNITION_LANGUAGE)
+        } else {
+            prefs[Keys.RECOGNITION_LANGUAGE] = language.name
+        }
+    }
 
     suspend fun updateProvider(kind: ProviderKind, model: String, customBaseUrl: String) = edit {
         it[Keys.ACTIVE_PROVIDER] = kind.name
