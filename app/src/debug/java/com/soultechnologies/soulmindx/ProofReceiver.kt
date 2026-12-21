@@ -748,6 +748,13 @@ class ProofReceiver : BroadcastReceiver() {
         )
         val rearmed = container.reminderScheduler.schedule(again)
         container.reminders.remove(again.id)
+        // Leave the call screen up so the screenshot the script takes next is the real thing,
+        // not whatever was on screen before.
+        val open = android.content.Intent(context, com.soultechnologies.soulmindx.reminder.ReminderCallActivity::class.java)
+            .putExtra(com.soultechnologies.soulmindx.reminder.ReminderReceiver.EXTRA_ID, reminder.id)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(open) }
+        Thread.sleep(2_500)
         com.soultechnologies.soulmindx.reminder.ReminderNotifier.dismiss(context, reminder.id)
         return if (category == android.app.Notification.CATEGORY_CALL && fullScreen && rearmed) {
             "PASS the alarm fired by itself: notification category=$category full_screen=$fullScreen, snooze re-armed=$rearmed"
