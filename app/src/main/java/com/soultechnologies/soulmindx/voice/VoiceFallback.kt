@@ -384,33 +384,86 @@ class VoiceFallback(
                 "خلي الرد جملة أو جملتين قصيرتين، لأن الرد بيتقرا بصوت مسموع في مكالمة.",
             messages = history.takeLast(20)
         )
+        // The reply is spoken as it is written, one finished sentence at a time, instead of
+        // waiting for the last word of the whole answer. On a phone-sized model that is the
+        // difference between a call that answers and a call that sits silent for half a minute.
+        val builderText = StringBuilder()
+        val sentenceQueue = ArrayDeque<String>()
+        val handedToVoice = StringBuilder()
+        var speaking = false
+        var finished = false
+        var resumed = false
+        fun pump() {
+            if (speaking) return
+            val next = sentenceQueue.removeFirstOrNull()
+            if (next == null) {
+                if (finished && !resumed) {
+                    resumed = true
+                    resumeListening()
+                }
+                return
+            }
+            speaking = true
+            container.speech.speak(next) { ok ->
+                main.post {
+                    speaking = false
+                    if (!ok) onError(container.speech.lastNote.ifBlank { "الصوت مشتغلش" })
+                    pump()
+                }
+            }
+        }
+        // Takes every complete sentence out of the text that has not been spoken yet.
+        fun flushSentences(final: Boolean) {
+            val unspoken = builderText.toString().removePrefix(handedToVoice.toString())
+            if (unspoken.isBlank()) return
+            var cut = -1
+            for (i in unspoken.indices) {
+                if (unspoken[i] in ".!?؟\n") cut = i
+            }
+            val take = when {
+                cut >= 0 -> unspoken.substring(0, cut + 1)
+                final -> unspoken
+                else -> ""
+            }
+            val clean = take.trim()
+            if (clean.isNotBlank()) {
+                sentenceQueue.addLast(clean)
+                handedToVoice.append(take)
+            }
+            pump()
+        }
         job = scope.launch {
-            val builder = StringBuilder()
             var failure: String? = null
             container.chatEngine.run(config, ToolRegistry()).collect { event ->
                 when (event) {
                     is ChatEvent.Text -> {
-                        builder.append(event.delta)
-                        onReply(builder.toString())
+                        // Every read and write of the buffer happens on the main thread, so the
+                        // splitter never reads a half-written sentence.
+                        val delta = event.delta
+                        main.post {
+                            builderText.append(delta)
+                            onReply(builderText.toString())
+                            flushSentences(final = false)
+                        }
                     }
                     is ChatEvent.Failed -> failure = event.message
                     else -> Unit
                 }
             }
             main.removeCallbacks(filler)
-            val reply = builder.toString().trim()
-            if (reply.isBlank()) {
-                onError(failure ?: "مفيش رد من الموديل")
-                resumeListening()
-                return@launch
-            }
-            history += AiPromptMessage(MessageRole.ASSISTANT, reply)
-            onState("برد بصوتك المختار")
-            container.speech.speak(reply) { ok ->
-                main.post {
-                    if (!ok) onError(container.speech.lastNote.ifBlank { "الصوت مشتغلش" })
+            val failed = failure
+            main.post {
+                val reply = builderText.toString().trim()
+                if (reply.isBlank()) {
+                    onError(failed ?: "مفيش رد من الموديل")
                     resumeListening()
+                    return@post
                 }
+                history += AiPromptMessage(MessageRole.ASSISTANT, reply)
+                onState("برد بصوتك المختار")
+                finished = true
+                flushSentences(final = true)
+                pump()
             }
         }
     }
