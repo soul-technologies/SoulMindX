@@ -22,8 +22,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -40,6 +42,13 @@ private val Context.soulMindXDataStore: DataStore<Preferences> by preferencesDat
  */
 class SettingsRepository(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * True once the stored settings have actually been read. Until then [settings] is the cached
+     * default, and a decision taken from the default - "the app lock is off" - opens a locked app.
+     */
+    private val loadedState = MutableStateFlow(false)
+    val loaded: StateFlow<Boolean> = loadedState
 
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
@@ -101,7 +110,9 @@ class SettingsRepository(private val context: Context) {
         }
 
     /** The settings the user actually saved, read from DataStore rather than the cached default. */
-    val settings: StateFlow<AppSettings> = stored.stateIn(
+    val settings: StateFlow<AppSettings> = stored
+        .onEach { loadedState.value = true }
+        .stateIn(
         scope = scope,
         started = SharingStarted.Eagerly,
         initialValue = AppSettings()
