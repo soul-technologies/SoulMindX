@@ -144,6 +144,17 @@ class VoiceFallback(
         }
     }
 
+    /** What a failure report adds: which context and which thread the recogniser was used with. */
+    private fun diagnostic(): String {
+        val kind = when {
+            context is android.app.Activity -> "Activity"
+            context === context.applicationContext -> "Application"
+            else -> context.javaClass.simpleName
+        }
+        val main = if (Looper.myLooper() == Looper.getMainLooper()) "main" else "off-main"
+        return " [ctx=$kind, thread=$main]"
+    }
+
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) = onState("بسمع… اتكلم")
         override fun onBeginningOfSpeech() = Unit
@@ -285,6 +296,7 @@ class VoiceFallback(
     }
 
     private fun stopWith(reason: String) {
+        val reason = reason + diagnostic()
         listening = false
         runCatching { recognizer?.cancel() }
         onError(reason)
