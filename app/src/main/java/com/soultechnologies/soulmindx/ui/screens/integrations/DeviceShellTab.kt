@@ -1,5 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
 
+import com.soultechnologies.soulmindx.ui.i18n.t
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -73,9 +74,9 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Security, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("Device Runtime Status", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Text(t("Device Runtime Status"), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                         IconButton(onClick = viewModel::refreshDeviceStatus) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Refresh status")
+                            Icon(Icons.Default.Refresh, contentDescription = t("Refresh status"))
                         }
                     }
                     Text("${status.androidVersion} • ABI: ${status.deviceAbi}", style = MaterialTheme.typography.bodySmall)
@@ -94,15 +95,15 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     )
                     Text(
                         if (status.shizukuServiceBound) {
-                            "Shizuku is bound: the Shizuku backend below runs commands through it."
+                            t("Shizuku is bound: the Shizuku backend below runs commands through it.")
                         } else {
-                            "Shizuku needs its own app: install Shizuku from the Play Store, start it through Wireless debugging (Android 11+) or root, then tap Request permission and Bind service. Until then the Shizuku backend refuses instead of pretending."
+                            t("Shizuku needs its own app: install Shizuku from the Play Store, start it through Wireless debugging (Android 11+) or root, then tap Request permission and Bind service. Until then the Shizuku backend refuses instead of pretending.")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Root (su): ${status.rootBinaryPath ?: "Not detected"}",
+                        t("Root (su)") + ": ${status.rootBinaryPath ?: t("Not detected")}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (status.rootBinaryPath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -113,15 +114,15 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = viewModel::requestShizukuPermission) {
-                            Text("Request Shizuku")
+                            Text(t("Request Shizuku"))
                         }
                         OutlinedButton(onClick = viewModel::bindShizukuService) {
-                            Text("Bind Service")
+                            Text(t("Bind Service"))
                         }
                         IconButton(onClick = {
                             runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
                         }) {
-                            Icon(Icons.Default.Settings, contentDescription = "Open Developer Options")
+                            Icon(Icons.Default.Settings, contentDescription = t("Open Developer Options"))
                         }
                     }
                 }
@@ -134,7 +135,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Devices, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("Wireless debugging (on-device ADB)", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        Text(t("Wireless debugging (on-device ADB)"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Text(
                             when {
                                 adb.connected -> "Connected (uid ${adb.uid ?: "?"})"
@@ -147,9 +148,9 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     }
                     Text(
                         if (status.wirelessDebuggingEnabled) {
-                            "Wireless debugging is on. Open Developer options > Wireless debugging to read the pairing code."
+                            t("Wireless debugging is on. Open Developer options > Wireless debugging to read the pairing code.")
                         } else {
-                            "Turn on Developer options > Wireless debugging first. This pairs with the phone's own adbd: no PC, no root."
+                            t("Turn on Developer options > Wireless debugging first. This pairs with the phone's own adbd: no PC, no root.")
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -158,14 +159,14 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         OutlinedTextField(
                             pairingCode,
                             { pairingCode = it.filter(Char::isDigit).take(6) },
-                            label = { Text("Pairing code") },
+                            label = { Text(t("Pairing code")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedTextField(
                             pairingPort,
                             { pairingPort = it.filter(Char::isDigit).take(5) },
-                            label = { Text("Port (opt.)") },
+                            label = { Text(t("Port (opt.)")) },
                             singleLine = true,
                             modifier = Modifier.width(110.dp)
                         )
@@ -175,18 +176,18 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         enabled = pairingCode.length == 6,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Pair with the code Android shows")
+                        Text(t("Pair with the code Android shows"))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                         OutlinedTextField(
                             connectPort,
                             { connectPort = it.filter(Char::isDigit).take(5) },
-                            label = { Text("Connect port (opt.)") },
+                            label = { Text(t("Connect port (opt.)")) },
                             singleLine = true,
                             modifier = Modifier.weight(1f)
                         )
                         OutlinedButton(onClick = { viewModel.connectWirelessAdb(connectPort) }, enabled = adb.paired) {
-                            Text("Connect")
+                            Text(t("Connect"))
                         }
                     }
                     adb.message?.let {
@@ -194,18 +195,18 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         TextButton(onClick = { viewModel.forgetWirelessAdb() }, enabled = adb.paired) {
-                            Text("Forget pairing")
+                            Text(t("Forget pairing"))
                         }
                         TextButton(onClick = {
                             runCatching {
                                 context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
                             }
                         }) {
-                            Text("Open Developer options")
+                            Text(t("Open Developer options"))
                         }
                     }
                     Text(
-                        "Once connected, the Wireless ADB backend below runs commands through the phone's own adbd as the shell user.",
+                        t("Once connected, the Wireless ADB backend below runs commands through the phone's own adbd as the shell user."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -216,7 +217,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Shell Console", style = MaterialTheme.typography.titleSmall)
+                    Text(t("Shell Console"), style = MaterialTheme.typography.titleSmall)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         ShellBackend.entries.forEach { backend ->
                             FilterChip(
@@ -230,7 +231,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     OutlinedTextField(
                         value = command,
                         onValueChange = { command = it },
-                        label = { Text("Shell command") },
+                        label = { Text(t("Shell command")) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -247,7 +248,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Run via ${selectedBackend.label}")
+                        Text(t("Run via") + " " + selectedBackend.label)
                     }
                 }
             }
@@ -256,7 +257,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
         if (history.isNotEmpty()) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Command History (${history.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Text(t("Command History") + " (${history.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     TextButton(onClick = viewModel::clearShellHistory) { Text("Clear") }
                 }
             }
