@@ -62,6 +62,7 @@ object DeviceFastPath {
             ?: torch(context, lower)
             ?: volume(context, lower)
             ?: wifiBluetooth(context, lower)
+            ?: reminder(context, text)
             ?: alarm(context, text, lower)
             ?: call(context, text, lower)
             ?: message(context, text, lower)
@@ -177,6 +178,27 @@ object DeviceFastPath {
         val toggles = listOf("الواي", "wifi", "البلوتوث", "bluetooth", "الفلاش", "الكشاف", "flashlight", "الصوت")
         if (toggles.any { target.lowercase().contains(it) }) return null
 
+        fun launch(label: String, packageName: String): Command = Command(
+            name = "open_app",
+            description = "فتح تطبيق: $label",
+            target = label,
+            argumentsJson = "{\"target\":\"$label\"}",
+            run = {
+                val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+                if (intent == null) {
+                    "مفيش تطبيق اسمه \"$label\" متسطّب على الموبايل، فمفيش حاجة أفتحها."
+                } else {
+                    runCatching {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }.fold(
+                        onSuccess = { "فتحت $label." },
+                        onFailure = { "مش قادر أفتح $label: ${it.message ?: "خطأ غير معروف"}." }
+                    )
+                }
+            }
+        )
+
         val apps = installedApps(context)
         val choice = chooseApp(target, apps) ?: return null
         val launched = launch(choice.label, choice.packageName)
@@ -190,6 +212,78 @@ object DeviceFastPath {
             run = {
                 "تقصد أنهي واحد؟ " + choice.candidates.joinToString("، ") +
                     "\nدوس على الاسم اللي تحت أو اكتبه وأنا أفتحه."
+            }
+        )
+    }
+
+    private fun torch(context: Context, lower: String): Command? {
+        val words = listOf("الفلاش", "الكشاف", "flashlight", "torch")
+        if (words.none { lower.contains(it) }) return null
+        val on = listOf("شغل", "شغّل", "افتح", "on", "turn on").any { lower.contains(it) }
+        val off = listOf("اقفل", "قفل", "اطفي", "أطفي", "off", "turn off").any { lower.contains(it) }
+        if (!on && !off) return null
+        val wanted = on && !off
+        return Command(
+            name = "flashlight",
+            description = if (wanted) "تشغيل الكشاف" else "قفل الكشاف",
+            target = if (wanted) "on" else "off",
+            argumentsJson = "{\"target\":\"${if (wanted) "on" else "off"}\"}",
+            run = {
+                runCatching {
+                    val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                    val id = manager.cameraIdList.firstOrNull { camera ->
+                        manager.getCameraCharacteristics(camera)
+                            .get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                    } ?: error("الكاميرا الخلفية مش بتدعم كشاف")
+                    manager.setTorchMode(id, wanted)
+                }.fold(
+                    onSuccess = { if (wanted) "شغلت الكشاف." else "قفلت الكشاف." },
+                    onFailure = { "مش قادر أتحكم في الكشاف: ${it.message ?: "خطأ غير معروف"}." }
+                )
+            }
+        )
+    }
+
+    /**
+     * "فكرني بعد ١٠ دقايق إن أتصل بأمي". The Reminders screen tells him to type that sentence, so
+     * it has to work without a model: the time is read here and the reminder goes through the same
+     * store and alarm as a reminder he adds by hand, with his default arrival shape.
+     */
+    private fun reminder(context: Context, text: String): Command? {
+        val parsed = com.soultechnologies.soulmindx.tools.ReminderParser.parse(text) ?: return null
+        if (parsed.readings.size > 1) {
+            // Two honest readings beat one guess: a reminder at the wrong hour is a real mistake.
+            val readings = parsed.readings
+            return Command(
+                name = "set_reminder",
+                description = "تذكير: ${readings.first().title}",
+                target = readings.first().title,
+                argumentsJson = "{}",
+                candidates = readings.map { it.timeWords },
+                run = {
+                    "تقصد أنهي وقت؟ " + readings.joinToString(" ولا ") { it.timeWords } +
+                        "\nاكتب الوقت اللي تقصده وأنا أظبط التذكير."
+                }
+            )
+        }
+        val reading = parsed.readings.first()
+        val store = com.soultechnologies.soulmindx.reminder.ReminderStore(context)
+        val scheduler = com.soultechnologies.soulmindx.reminder.ReminderScheduler(context)
+        val mode = store.defaultMode()
+        return Command(
+            name = "set_reminder",
+            description = "تذكير: ${reading.title} — ${com.soultechnologies.soulmindx.tools.ReminderParser.describe(reading.at)} (${mode.arabic})",
+            target = reading.title,
+            argumentsJson = "{\"title\":\"${reading.title}\",\"at\":${reading.at}}",
+            run = {
+                val reminder = store.add(reading.title, reading.at, mode)
+                val scheduled = scheduler.schedule(reminder)
+                val when_ = com.soultechnologies.soulmindx.tools.ReminderParser.describe(reminder.triggerAt)
+                if (scheduled) {
+                    "تمام، هفكّرك: ${reminder.title} — $when_ (${mode.arabic})."
+                } else {
+                    "سجّلت التذكير: ${reminder.title} — $when_، بس النظام رفض يظبط المنبّه، فمش هيرن لوحده."
+                }
             }
         )
     }
