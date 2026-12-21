@@ -181,6 +181,7 @@ private val Arabic: Map<String, String> = mapOf(
         "SoulMindX is locked" to "سول مايند مقفول",
         "Confirm it is you to open the app." to "أكد إنك انت عشان تفتح التطبيق.",
         "Live call" to "مكالمة مباشرة",
+        "Which models can call tools: Qwen2.5-1.5B-Instruct (Q4_K_M) does. Qwen3 reasoning models such as qwen3-1.7b usually answer in words instead of calling a tool, so pick a Qwen2.5-Instruct file when the app has to act." to "أي موديل بيعرف ينادي أدوات: Qwen2.5-1.5B-Instruct (Q4_K_M) شغال. موديلات Qwen3 زي qwen3-1.7b عادة بترد بكلام بدل ما تنادي أداة، فاختار ملف Qwen2.5-Instruct لو التطبيق محتاج ينفّذ حاجة.",
         "Loading model" to "بجهّز الموديل…",
         "Loading model on CPU" to "بجهّز الموديل على المعالج…",
         "Loading model on GPU (Vulkan)" to "بجهّز الموديل على كرت الرسومات…",
