@@ -762,6 +762,23 @@ private fun VoiceCard() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )
+            // One tap to the screen that fixes it, instead of instructions to go and find it.
+            TextButton(
+                onClick = {
+                    val intent = android.content.Intent("com.android.settings.TTS_SETTINGS")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    val opened = runCatching { context.startActivity(intent) }.isSuccess
+                    if (!opened) {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.testTag("open_tts_settings")
+            ) { Text("افتح إعدادات الصوت في أندرويد") }
         }
     }
 }
