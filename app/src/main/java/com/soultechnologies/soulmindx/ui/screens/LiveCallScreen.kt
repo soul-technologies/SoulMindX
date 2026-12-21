@@ -153,7 +153,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
             }
             Spacer(Modifier.height(10.dp))
             Text(
-                String.format("%02d:%02d", seconds / 60, seconds % 60),
+                String.format(java.util.Locale.US, "%02d:%02d", seconds / 60, seconds % 60),
                 style = MaterialTheme.typography.headlineMedium
             )
 
