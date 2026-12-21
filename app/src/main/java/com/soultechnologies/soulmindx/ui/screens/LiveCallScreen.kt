@@ -173,12 +173,23 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 )
                 FilterChip(
                     selected = mode == "offline",
+                    // On-device recognition arrived with Android 12; below that the chip would
+                    // promise an offline call the phone cannot make.
+                    enabled = android.os.Build.VERSION.SDK_INT >= 31,
                     onClick = { controller.useFallback(offlineOnly = true) },
                     label = { Text("أوفلاين") },
                     modifier = Modifier.testTag("live_mode_offline")
                 )
             }
             Spacer(Modifier.height(10.dp))
+            if (android.os.Build.VERSION.SDK_INT < 31 && mode != "offline") {
+                NoticeCard(
+                    title = "التعرف أوفلاين مش متاح على أندرويد 10",
+                    body = "التعرف على الكلام أوفلاين محتاج أندرويد 12 أو أحدث، فالخيار ده مقفول على " +
+                        "الموبايل ده. مسار صوت الموبايل والمكالمة المباشرة شغالين."
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             if (mode == "offline") {
                 NoticeCard(
                     title = "التعرف على الكلام أوفلاين",
@@ -515,9 +526,15 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     }
 
     private fun startTicker() {
+        // A second "try again" used to leave two tickers running, so the timer ran at double speed.
+        ticker?.interrupt()
         ticker = Thread {
             while (running) {
-                Thread.sleep(1000)
+                try {
+                    Thread.sleep(1000)
+                } catch (stopped: InterruptedException) {
+                    return@Thread
+                }
                 if (running) main.post { seconds.value = seconds.value + 1 }
             }
         }.also { it.start() }
@@ -527,6 +544,11 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         main.post {
             this.state.value = state
             this.detail.value = detail
+            if (state != LiveSession.State.READY && captureStarted) {
+                // The socket is gone or failed: close the microphone instead of leaving it open.
+                captureStarted = false
+                runCatching { audio?.stopCapture() }
+            }
             if (state == LiveSession.State.READY && !captureStarted) {
                 captureStarted = true
                 val layer = audio
