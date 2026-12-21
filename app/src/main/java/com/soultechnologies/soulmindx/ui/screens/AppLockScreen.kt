@@ -33,7 +33,7 @@ import com.soultechnologies.soulmindx.ui.i18n.t
  * guessed or forgotten.
  */
 @Composable
-fun AppLockScreen(onUnlocked: () -> Unit) {
+fun AppLockScreen(onUnlocked: () -> Unit, onPromptOpened: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context.findActivity()
     val gate = remember(activity) { activity?.let { AppLockGate(it) } }
@@ -61,6 +61,9 @@ fun AppLockScreen(onUnlocked: () -> Unit) {
             )
             Button(onClick = {
                 UnlockBus.result.value = null
+                // Tell the app the device prompt is about to take the foreground, so coming back
+                // from it is treated as an unlock and not as a fresh start.
+                onPromptOpened()
                 gate?.requestUnlock(onUnlocked = onUnlocked, onUnavailable = { message = it })
             }) {
                 Text(t("Unlock"))
