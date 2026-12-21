@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.soultechnologies.soulmindx.ui.i18n.t
 import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
 
 /**
@@ -54,16 +55,16 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Add a tool without rebuilding the app", style = MaterialTheme.typography.titleSmall)
+                    Text(t("Add a tool without rebuilding the app"), style = MaterialTheme.typography.titleSmall)
                     Text(
-                        "Write the command the tool runs and use {name} for an argument, for example: echo {text}. " +
-                            "Every call still waits for your tap before it runs.",
+                        t("Write the command the tool runs and use {name} for an argument, for example: echo {text}. ") +
+                            t("Every call still waits for your tap before it runs."),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Button(onClick = { showAdd = true }, modifier = Modifier.fillMaxWidth()) {
                         Icon(Icons.Default.Add, null)
-                        Text("  Add tool")
+                        Text(t("  Add tool"))
                     }
                 }
             }
@@ -72,7 +73,7 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
         if (tools.isEmpty()) {
             item {
                 Text(
-                    "No tools of your own yet. The built-in ones are always there.",
+                    t("No tools of your own yet. The built-in ones are always there."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -93,13 +94,13 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
                             fontFamily = FontFamily.Monospace
                         )
                     }
-                    TextButton(onClick = { editing = tool }) { Text("Edit") }
+                    TextButton(onClick = { editing = tool }) { Text(t("Edit")) }
                     Switch(
                         checked = tool.enabled,
                         onCheckedChange = { viewModel.setUserToolEnabled(tool.id, it) }
                     )
                     IconButton(onClick = { viewModel.removeUserTool(tool.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = "Delete ${tool.name}")
+                        Icon(Icons.Default.Delete, contentDescription = t("Delete") + " " + tool.name)
                     }
                 }
             }
@@ -144,28 +145,28 @@ private fun AddToolDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (existing == null) "New tool" else "Edit ${existing.name}") },
+        title = { Text(if (existing == null) t("New tool") else t("Edit") + " " + existing.name) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Name (lowercase_with_underscores)") }, singleLine = true)
-                OutlinedTextField(description, { description = it }, label = { Text("What it does") }, minLines = 2)
+                OutlinedTextField(name, { name = it }, label = { Text(t("Name (lowercase_with_underscores)")) }, singleLine = true)
+                OutlinedTextField(description, { description = it }, label = { Text(t("What it does")) }, minLines = 2)
                 OutlinedTextField(
                     schema, { schema = it },
-                    label = { Text("Arguments schema (JSON)") },
+                    label = { Text(t("Arguments schema (JSON)")) },
                     minLines = 2,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 )
                 OutlinedTextField(
                     command, { command = it },
-                    label = { Text("Command ({argument} placeholders)") },
+                    label = { Text(t("Command ({argument} placeholders)")) },
                     minLines = 2,
                     textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
                 )
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSave(name, description, schema, command) }) { Text("Save") }
+            TextButton(onClick = { onSave(name, description, schema, command) }) { Text(t("Save")) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t("Cancel")) } }
     )
 }
