@@ -71,11 +71,13 @@ class WorkspaceManager(context: Context) {
 
     suspend fun writeFileAtomic(folderName: String, relativePath: String, content: String): Result<Unit> =
         withContext(Dispatchers.IO) {
+            var tempFile: File? = null
             runCatching {
                 val projectDir = ensureProjectFolder(folderName)
                 val target = resolveSafe(projectDir, relativePath)
                 target.parentFile?.mkdirs()
                 val temp = File(target.parentFile, ".tmp_${target.name}_${System.nanoTime()}")
+                tempFile = temp
                 temp.writeText(content, StandardCharsets.UTF_8)
                 if (!temp.renameTo(target)) {
                     temp.copyTo(target, overwrite = true)
@@ -83,11 +85,7 @@ class WorkspaceManager(context: Context) {
                 }
             }.onFailure { err ->
                 // A failed write used to leave its .tmp_ file behind.
-                runCatching {
-                    target.parentFile?.listFiles()
-                        ?.filter { it.name.startsWith(".tmp_${target.name}_") }
-                        ?.forEach { it.delete() }
-                }
+                tempFile?.let { stale -> runCatching { stale.delete() } }
                 AppLogger.error("WorkspaceManager", "Atomic write failed for $relativePath", err)
             }
         }
