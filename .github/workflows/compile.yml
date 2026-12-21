@@ -4,6 +4,7 @@ name: Compile check
 # sit on main unnoticed - which is exactly how a 1-byte DeviceFastPath.kt got committed and
 # broke the tree. This compiles main on every push and pull request.
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
