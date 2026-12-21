@@ -27,20 +27,97 @@ object DeviceFastPath {
         val description: String,
         val target: String,
         val argumentsJson: String,
-        val run: suspend () -> String
+        val run: suspend () -> String,
+        /** When the app is not sure which app he meant, the names to offer as chips. */
+        val candidates: List<String> = emptyList()
     )
 
-    fun match(context: Context, raw: String): Command? {
+    /** The installed apps, read once: scanning every package per message was main-thread work. */
+    @Volatile
+    private var cachedApps: List<Pair<String, String>>? = null
+
+    private fun installedApps(context: Context): List<Pair<String, String>> {
+        cachedApps?.let { return it }
+        val pm = context.packageManager
+        val apps = pm.getInstalledApplications(0).mapNotNull { info ->
+            val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
+            if (runCatching { pm.getLaunchIntentForPackage(info.packageName) }.getOrNull() == null) {
+                null
+            } else {
+                label to info.packageName
+            }
+        }.distinctBy { it.first }
+        cachedApps = apps
+        return apps
+    }
+
+    /** True when the sentence is addressed to an app by name, in Arabic or in English. */
+    suspend fun match(context: Context, raw: String): Command? = kotlinx.coroutines.withContext(
+        kotlinx.coroutines.Dispatchers.Default
+    ) {
         val text = raw.trim()
-        if (text.isEmpty()) return null
+        if (text.isEmpty()) return@withContext null
         val lower = text.lowercase()
-        return openApp(context, text, lower)
+        openApp(context, text, lower)
             ?: torch(context, lower)
             ?: volume(context, lower)
             ?: wifiBluetooth(context, lower)
             ?: alarm(context, text, lower)
             ?: call(context, text, lower)
             ?: message(context, text, lower)
+    }
+
+    /**
+     * Arabic as people type it: diacritics and tatweel dropped, alef/ya/ta-marbuta unified,
+     * spaces and hyphens removed, so "فيسبُوك" and "فيس بوك" are the same word.
+     */
+    fun normalize(input: String): String = input.trim().lowercase()
+        .replace(Regex("[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]"), "")
+        .replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ٱ', 'ا')
+        .replace('ى', 'ي').replace('ئ', 'ي').replace('ؤ', 'و').replace('ة', 'ه')
+        .replace(Regex("[\\s\\-_]+"), "")
+
+    /** Arabic name to the words the app's own label or package is likely to contain. */
+    private val ALIASES = mapOf(
+        "فيسبوك" to listOf("facebook"), "فيس" to listOf("facebook"),
+        "واتساب" to listOf("whatsapp"), "واتس" to listOf("whatsapp"),
+        "يوتيوب" to listOf("youtube"), "كروم" to listOf("chrome"),
+        "كاميرا" to listOf("camera"), "معرض" to listOf("gallery", "photos", "miui"),
+        "اعدادات" to listOf("settings"), "تليفون" to listOf("phone", "dialer"),
+        "اتصال" to listOf("phone", "dialer"), "رسائل" to listOf("messages", "sms"),
+        "تيليجرام" to listOf("telegram"), "انستجرام" to listOf("instagram"),
+        "تيكتوك" to listOf("tiktok", "musically"), "خرائط" to listOf("maps"),
+        "ساعه" to listOf("clock"), "حاسبه" to listOf("calculator"),
+        "بلايستور" to listOf("vending", "play"), "جيميل" to listOf("gmail"),
+        "ملفات" to listOf("files"), "كالندر" to listOf("calendar"),
+        "تويتر" to listOf("twitter", "x.android"), "اكس" to listOf("twitter"),
+        "سناب" to listOf("snapchat"), "فايبر" to listOf("viber"),
+        "تلجرام" to listOf("telegram"), "سبوتيفاي" to listOf("spotify"),
+        "نتفليكس" to listOf("netflix"), "زووم" to listOf("zoom"),
+    )
+
+    /** Arabic letters to the Latin letters they are usually typed as, as a last resort. */
+    private fun transliterate(text: String): String {
+        val map = mapOf(
+            'ا' to "a", 'ب' to "b", 'ت' to "t", 'ث' to "th", 'ج' to "j", 'ح' to "h",
+            'خ' to "kh", 'د' to "d", 'ذ' to "z", 'ر' to "r", 'ز' to "z", 'س' to "s",
+            'ش' to "sh", 'ص' to "s", 'ض' to "d", 'ط' to "t", 'ظ' to "z", 'ع' to "a",
+            'غ' to "gh", 'ف' to "f", 'ق' to "q", 'ك' to "k", 'ل' to "l", 'م' to "m",
+            'ن' to "n", 'ه' to "h", 'و' to "o", 'ي' to "i"
+        )
+        return text.map { map[it] ?: it.toString() }.joinToString("")
+    }
+
+    /** How alike two words are: shared bigrams over the longer word's bigrams. */
+    private fun similarity(a: String, b: String): Double {
+        if (a.isEmpty() || b.isEmpty()) return 0.0
+        if (a == b) return 1.0
+        if (a.length >= 3 && b.contains(a)) return 0.9
+        if (b.length >= 3 && a.contains(b)) return 0.85
+        val pairsA = a.windowed(2).toSet()
+        val pairsB = b.windowed(2).toSet()
+        if (pairsA.isEmpty() || pairsB.isEmpty()) return 0.0
+        return (2.0 * pairsA.intersect(pairsB).size) / (pairsA.size + pairsB.size)
     }
 
     private fun openApp(context: Context, text: String, lower: String): Command? {
@@ -55,51 +132,73 @@ object DeviceFastPath {
         val toggles = listOf("الواي", "wifi", "البلوتوث", "bluetooth", "الفلاش", "الكشاف", "flashlight", "الصوت")
         if (toggles.any { target.lowercase().contains(it) }) return null
 
-        val pm = context.packageManager
-        val wanted = target.lowercase()
-        val matches = pm.getInstalledApplications(0).mapNotNull { info ->
-            val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(info.packageName)
-            val launch = runCatching { pm.getLaunchIntentForPackage(info.packageName) }.getOrNull()
-            if (launch == null) return@mapNotNull null
-            val hit = label.lowercase().contains(wanted) || info.packageName.lowercase().contains(wanted)
-            if (hit) label to launch else null
-        }.distinctBy { it.first }
+        val wanted = normalize(target)
+        if (wanted.isEmpty()) return null
+        val apps = installedApps(context)
+        val keywords = ALIASES[wanted].orEmpty() + wanted
+
+        fun launch(label: String, packageName: String): Command = Command(
+            name = "open_app",
+            description = "فتح تطبيق: $label",
+            target = label,
+            argumentsJson = "{\"target\":\"$label\"}",
+            run = {
+                val intent = context.packageManager.getLaunchIntentForPackage(packageName)
+                if (intent == null) {
+                    "مفيش تطبيق اسمه \"$label\" متسطّب على الموبايل، فمفيش حاجة أفتحها."
+                } else {
+                    runCatching {
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        context.startActivity(intent)
+                    }.fold(
+                        onSuccess = { "فتحت $label." },
+                        onFailure = { "مش قادر أفتح $label: ${it.message ?: "خطأ غير معروف"}." }
+                    )
+                }
+            }
+        )
+
+        // Exact label or package first, then the Arabic alias, then a Latin transliteration.
+        val exact = apps.firstOrNull { (label, pkg) ->
+            normalize(label) == wanted || normalize(pkg) == wanted ||
+                keywords.any { normalize(label).contains(normalize(it)) || normalize(pkg).contains(normalize(it)) }
+        }
+        if (exact != null) return launch(exact.first, exact.second)
+
+        val latin = transliterate(wanted)
+        val byLatin = apps.firstOrNull { (label, pkg) ->
+            normalize(label).contains(latin) || normalize(pkg).contains(latin)
+        }
+        if (byLatin != null) return launch(byLatin.first, byLatin.second)
+
+        // Nothing exact: rank every app, and ask with a short list rather than refusing.
+        val ranked = apps
+            .map { (label, pkg) ->
+                val score = maxOf(
+                    similarity(wanted, normalize(label)),
+                    similarity(latin, normalize(label)),
+                    similarity(wanted, normalize(pkg)),
+                    keywords.maxOfOrNull { similarity(normalize(it), normalize(label)) } ?: 0.0
+                )
+                Triple(label, pkg, score)
+            }
+            .filter { it.third >= 0.45 }
+            .sortedByDescending { it.third }
+            .take(3)
 
         return when {
-            matches.size == 1 -> {
-                val (label, intent) = matches.first()
-                Command(
-                    name = "open_app",
-                    description = "فتح تطبيق: $label",
-                    target = label,
-                    argumentsJson = "{\"target\":\"$label\"}",
-                    run = {
-                        runCatching {
-                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            context.startActivity(intent)
-                        }.fold(
-                            onSuccess = { "فتحت $label." },
-                            onFailure = { "مش قادر أفتح $label: ${it.message ?: "خطأ غير معروف"}." }
-                        )
-                    }
-                )
-            }
-            matches.size > 1 -> {
-                val names = matches.take(4).joinToString("، ") { it.first }
-                Command(
-                    name = "open_app",
-                    description = "فتح تطبيق: $target",
-                    target = target,
-                    argumentsJson = "{\"target\":\"$target\"}",
-                    run = { "في أكتر من تطبيق بالاسم ده: $names. قوللي أنهي واحد بالظبط وأنا أفتحه." }
-                )
-            }
+            ranked.isEmpty() -> null // nothing close: let the model answer the sentence
+            ranked.size == 1 -> launch(ranked.first.first, ranked.first.second)
             else -> Command(
                 name = "open_app",
                 description = "فتح تطبيق: $target",
                 target = target,
                 argumentsJson = "{\"target\":\"$target\"}",
-                run = { "مفيش تطبيق اسمه \"$target\" متسطّب على الموبايل، فمفيش حاجة أفتحها." }
+                candidates = ranked.map { it.first },
+                run = {
+                    "تقصد أنهي واحد؟ " + ranked.joinToString("، ") { it.first } +
+                        "\nدوس على الاسم اللي تحت أو اكتبه وأنا أفتحه."
+                }
             )
         }
     }
