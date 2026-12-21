@@ -42,8 +42,20 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
      * @param interactive true when a screen is in front of the user, so the card can be
      * shown and answered. A background automation passes false and gets PENDING instead.
      */
+    private val oneAtATime = kotlinx.coroutines.sync.Mutex()
+
+    /**
+     * One card at a time. Two conversations can be generating at once, and a single waiter slot
+     * meant the second request overwrote the first, whose turn then hung with no card at all.
+     */
     fun gate(mode: PermissionMode, interactive: Boolean): suspend (ToolSpec?, ToolCall) -> ApprovalDecision =
-        { spec, call -> decide(mode, interactive, spec, call) }
+        { spec, call ->
+            if (interactive) {
+                oneAtATime.withLock { decide(mode, interactive, spec, call) }
+            } else {
+                decide(mode, interactive, spec, call)
+            }
+        }
 
     private suspend fun decide(
         mode: PermissionMode,
@@ -52,7 +64,11 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         call: ToolCall,
     ): ApprovalDecision {
         if (mode == PermissionMode.FULL_AUTO) return ApprovalDecision.APPROVED
-        if (call.name in settings.autoApproveTools()) return ApprovalDecision.APPROVED
+        // "Do not ask again" never covers a tool that can run commands or destroy files: a
+        // single mis-tap must not turn those into silent actions.
+        if (call.name in settings.autoApproveTools() && call.name !in ALWAYS_ASK) {
+            return ApprovalDecision.APPROVED
+        }
         val request = describe(spec, call)
         if (!interactive) {
             // Nobody is here to answer, so no card is left waiting on a screen he cannot see:
@@ -78,8 +94,18 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
 
     /** "Do not ask again" for this tool only, from his own tap. Revocable in settings. */
     suspend fun approveAlways(tool: String) {
+        if (tool in ALWAYS_ASK) {
+            // He asked not to be asked again about something that must always ask.
+            approve()
+            return
+        }
         settings.setAutoApprove(tool, true)
         approve()
+    }
+
+    companion object {
+        /** Tools that always show the card, whatever he tapped before. */
+        val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "user_tool")
     }
 
     private fun describe(spec: ToolSpec?, call: ToolCall): ApprovalRequest {
