@@ -50,10 +50,7 @@ class LiveSession(
         fun onInterrupted()
     }
 
-    private val client = OkHttpClient.Builder()
-        .pingInterval(20, TimeUnit.SECONDS)
-        .readTimeout(0, TimeUnit.MILLISECONDS)
-        .build()
+    private val client = shared
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -211,6 +208,14 @@ class LiveSession(
     }
 
     companion object {
+        /** One client for every session: building one per call leaked threads and sockets. */
+        private val shared: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .pingInterval(20, TimeUnit.SECONDS)
+                .readTimeout(0, TimeUnit.MILLISECONDS)
+                .build()
+        }
+
         /** What one minute of live audio costs, from Google's published prices. */
         const val AUDIO_IN_PER_MINUTE_USD = 0.005
         const val AUDIO_OUT_PER_MINUTE_USD = 0.018
