@@ -36,7 +36,9 @@ jobs:
         run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
 
       - name: Install Vulkan shader compiler
-        run: sudo apt-get update && sudo apt-get install -y glslc
+        # glslc only matters for the optional Vulkan GPU runtime; the release APK builds
+        # without it, so a package mirror that cannot serve it must not fail the build.
+        run: sudo apt-get update && (sudo apt-get install -y glslc || echo "glslc unavailable; GPU shaders skipped")
 
       - name: Write the signing key
         env:
