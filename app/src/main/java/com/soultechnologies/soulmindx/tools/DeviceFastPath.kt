@@ -188,7 +188,7 @@ object DeviceFastPath {
 
         return when {
             ranked.isEmpty() -> null // nothing close: let the model answer the sentence
-            ranked.size == 1 -> launch(ranked.first.first, ranked.first.second)
+            ranked.size == 1 -> launch(ranked[0].first, ranked[0].second)
             else -> Command(
                 name = "open_app",
                 description = "فتح تطبيق: $target",
