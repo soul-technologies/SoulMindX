@@ -36,6 +36,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -149,7 +150,18 @@ private fun SoulMindXRoot(
     initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null
 ) {
     val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
-    var unlocked by remember { mutableStateOf(!lockSettings.appLockEnabled) }
+    val settingsLoaded by container.settings.loaded.collectAsStateWithLifecycle()
+    // The lock is decided from the settings that are actually stored, once they have been read.
+    // Taking the answer from the cached default opened a locked app on a cold start: the default
+    // says "no lock", the stored settings say otherwise, and the gate had already been passed.
+    var unlocked by remember { mutableStateOf(false) }
+    var lockDecided by remember { mutableStateOf(false) }
+    LaunchedEffect(settingsLoaded, lockSettings.appLockEnabled) {
+        if (settingsLoaded && !lockDecided) {
+            lockDecided = true
+            unlocked = !lockSettings.appLockEnabled
+        }
+    }
     // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate.
     val lifecycleOwner = LocalLifecycleOwner.current
     val lockEnabled by rememberUpdatedState(lockSettings.appLockEnabled)
@@ -198,6 +210,14 @@ private fun SoulMindXRoot(
                 }
             }
         )
+    }
+    if (!lockDecided) {
+        // Nothing is drawn until the stored settings answer the lock question.
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = MaterialTheme.colorScheme.surface
+        ) {}
+        return
     }
     if (!unlocked) {
         AppLockScreen(onUnlocked = { unlocked = true })
