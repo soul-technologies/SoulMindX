@@ -47,6 +47,9 @@ import androidx.compose.ui.unit.dp
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.data.db.MessageEntity
 import com.soultechnologies.soulmindx.ui.theme.JetBrainsMonoFontFamily
+import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.ui.i18n.t
+import androidx.compose.ui.platform.testTag
 
 @Composable
 fun MessageBubble(
@@ -63,6 +66,11 @@ fun MessageBubble(
 ) {
     val isUser = message.role == MessageRole.USER.name
     val clipboard = LocalClipboardManager.current
+    // An on-device turn that was given tools and called none answered in words. The note is
+    // worked out here, not baked into the stored text, so it follows the chosen language.
+    val localAnsweredWithoutTool = !isUser &&
+        message.modelUsed.startsWith(ProviderKind.ON_DEVICE.displayName) &&
+        message.toolsJson.trim().let { it.isEmpty() || it == "[]" }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -153,6 +161,20 @@ fun MessageBubble(
                     }
                 }
             }
+        }
+
+        if (localAnsweredWithoutTool) {
+            Text(
+                text = t(
+                    "This local model answered in words and called no tool. " +
+                        "Small on-device models often cannot use tools; switch to Gemini to make the app act."
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier
+                    .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+                    .testTag("local_no_tool_note")
+            )
         }
 
         if (!isUser) {
