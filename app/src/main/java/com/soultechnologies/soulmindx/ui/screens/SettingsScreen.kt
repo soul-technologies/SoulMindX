@@ -72,6 +72,8 @@ import com.soultechnologies.soulmindx.core.ThemeMode
 import com.soultechnologies.soulmindx.core.ThemePalette
 import com.soultechnologies.soulmindx.ui.theme.accentColor
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
+import com.soultechnologies.soulmindx.core.AppLanguage
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 @Composable
 fun SettingsScreen(
@@ -79,14 +81,14 @@ fun SettingsScreen(
     initialTab: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf("Providers", "Memory", "Agents", "Appearance", "Security", "About", "Reminders")
+    val tabs = listOf(t("Providers"), t("Memory"), t("Agents"), t("Appearance"), t("Security"), t("About"), t("Reminders")).map { t(it) }
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text("${AppBranding.APP_NAME} Settings", style = MaterialTheme.typography.headlineSmall)
+            Text("${AppBranding.APP_NAME} ${t("Settings")}", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Encrypted keys, shared memory, agents, palettes & security diagnostics.",
+                t("Encrypted keys, shared memory, agents, palettes & security diagnostics."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -165,12 +167,12 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                                 text = when {
                                     kind == ProviderKind.ON_DEVICE && isActive ->
                                         "Active • ${settings.activeModel.substringAfterLast('/').ifBlank { "no model chosen" }}"
-                                    kind == ProviderKind.ON_DEVICE -> "Choose a model in Tools → GGUF"
-                                    isActive && isConfigured -> "Active • Key configured"
-                                    isActive && !kind.requiresApiKey -> "Active • Local endpoint"
-                                    isActive -> "Active • Needs API key"
-                                    isConfigured -> "Ready"
-                                    else -> "Not configured"
+                                    kind == ProviderKind.ON_DEVICE -> t("Choose a model in Tools → GGUF")
+                                    isActive && isConfigured -> t("Active • Key configured")
+                                    isActive && !kind.requiresApiKey -> t("Active • Local endpoint")
+                                    isActive -> t("Active • Needs API key")
+                                    isConfigured -> t("Ready")
+                                    else -> t("Not configured")
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isConfigured) MaterialTheme.colorScheme.primary
@@ -182,12 +184,12 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                             // Without a file there is nothing to switch to, so the row says where.
                             if (settings.activeModel.isNotBlank()) {
                                 OutlinedButton(onClick = { viewModel.selectActiveProvider(kind) }) {
-                                    Text("Use")
+                                    Text(t("Use"))
                                 }
                             }
                         } else {
                             OutlinedButton(onClick = { editingKind = kind }) {
-                                Text("Configure")
+                                Text(t("Configure"))
                             }
                         }
                     }
@@ -223,7 +225,7 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                         OutlinedTextField(
                             value = key,
                             onValueChange = { key = it },
-                            label = { Text("API Key (stored encrypted)") },
+                            label = { Text(t("API Key (stored encrypted)")) },
                             visualTransformation = PasswordVisualTransformation(),
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
@@ -232,14 +234,14 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                     OutlinedTextField(
                         value = baseUrl,
                         onValueChange = { baseUrl = it },
-                        label = { Text("Base URL") },
+                        label = { Text(t("Base URL")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = model,
                         onValueChange = { model = it },
-                        label = { Text("Model ID") },
+                        label = { Text(t("Model ID")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -261,7 +263,7 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(8.dp))
                         }
-                        Text("Test connection")
+                        Text(t("Test connection"))
                     }
                     testState.statusByKind[kind]?.let { result ->
                         Text(
@@ -277,10 +279,10 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                 Button(onClick = {
                     viewModel.saveProviderConfig(kind, key, baseUrl, model, setActive = true)
                     editingKind = null
-                }) { Text("Save & Use") }
+                }) { Text(t("Save & Use")) }
             },
             dismissButton = {
-                TextButton(onClick = { editingKind = null }) { Text("Cancel") }
+                TextButton(onClick = { editingKind = null }) { Text(t("Cancel")) }
             }
         )
     }
@@ -300,8 +302,8 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SwitchRow("Use memory in Code", settings.memoryEnabledForCode, viewModel::updateMemoryCode)
-                    SwitchRow("Use memory in Chat", settings.memoryEnabledForChat, viewModel::updateMemoryChat)
+                    SwitchRow(t("Use memory in Code"), settings.memoryEnabledForCode, viewModel::updateMemoryCode)
+                    SwitchRow(t("Use memory in Chat"), settings.memoryEnabledForChat, viewModel::updateMemoryChat)
                 }
             }
         }
@@ -312,7 +314,7 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
             ) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Add memory")
+                Text(t("Add memory"))
             }
         }
         items(memories, key = { it.id }) { mem ->
@@ -332,7 +334,7 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
                         )
                     }
                     IconButton(onClick = { viewModel.deleteMemory(mem.id) }) {
-                        Icon(Icons.Default.DeleteOutline, "Delete memory", tint = MaterialTheme.colorScheme.error)
+                        Icon(Icons.Default.DeleteOutline, t("Delete memory"), tint = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -349,12 +351,12 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
 
         AlertDialog(
             onDismissRequest = { showAdd = false },
-            title = { Text("Add memory") },
+            title = { Text(t("Add memory")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(title, { title = it }, label = { Text("Title") }, singleLine = true)
-                    OutlinedTextField(content, { content = it }, label = { Text("Fact or preference") }, minLines = 2)
-                    OutlinedTextField(triggers, { triggers = it }, label = { Text("Trigger words (comma-separated)") }, singleLine = true)
+                    OutlinedTextField(title, { title = it }, label = { Text(t("Title")) }, singleLine = true)
+                    OutlinedTextField(content, { content = it }, label = { Text(t("Fact or preference")) }, minLines = 2)
+                    OutlinedTextField(triggers, { triggers = it }, label = { Text(t("Trigger words (comma-separated)")) }, singleLine = true)
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(MemoryScope.entries) { s ->
                             FilterChip(selected = scope == s, onClick = { scope = s }, label = { Text(s.label) })
@@ -365,7 +367,7 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
                             FilterChip(selected = folder == f, onClick = { folder = f }, label = { Text(f.label) })
                         }
                     }
-                    SwitchRow("Pin to always include", pinned) { pinned = it }
+                    SwitchRow(t("Pin to always include"), pinned) { pinned = it }
                 }
             },
             confirmButton = {
@@ -375,9 +377,9 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
                         showAdd = false
                     },
                     enabled = title.isNotBlank() && content.isNotBlank()
-                ) { Text("Save") }
+                ) { Text(t("Save")) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(t("Cancel")) } }
         )
     }
 }
@@ -396,7 +398,7 @@ private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
             Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Create chat agent")
+                Text(t("Create chat agent"))
             }
         }
         items(agents, key = { it.id }) { agent ->
@@ -414,7 +416,7 @@ private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
                     }
                     if (!agent.isBuiltIn) {
                         IconButton(onClick = { viewModel.deleteAgent(agent.id) }) {
-                            Icon(Icons.Default.DeleteOutline, "Delete agent", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.DeleteOutline, t("Delete agent"), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -428,24 +430,24 @@ private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
         var instructions by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showCreate = false },
-            title = { Text("New chat agent") },
+            title = { Text(t("New chat agent")) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true)
-                    OutlinedTextField(desc, { desc = it }, label = { Text("Short description") }, singleLine = true)
-                    OutlinedTextField(instructions, { instructions = it }, label = { Text("System instructions") }, minLines = 3)
+                    OutlinedTextField(name, { name = it }, label = { Text(t("Name")) }, singleLine = true)
+                    OutlinedTextField(desc, { desc = it }, label = { Text(t("Short description")) }, singleLine = true)
+                    OutlinedTextField(instructions, { instructions = it }, label = { Text(t("System instructions")) }, minLines = 3)
                 }
             },
             confirmButton = {
                 Button(
                     onClick = {
-                        viewModel.createAgent(name, desc, instructions, "Balanced", true)
+                        viewModel.createAgent(name, desc, instructions, t("Balanced"), true)
                         showCreate = false
                     },
                     enabled = name.isNotBlank()
-                ) { Text("Create") }
+                ) { Text(t("Create")) }
             },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(t("Cancel")) } }
         )
     }
 }
@@ -462,21 +464,36 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
         item { VoiceCard() }
 
         item {
-            Text("Theme Mode", style = MaterialTheme.typography.titleMedium)
+            Text(t("Language and interface"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemeMode.entries.forEach { mode ->
+                AppLanguage.entries.forEach { language ->
                     FilterChip(
-                        selected = settings.themeMode == mode,
-                        onClick = { viewModel.updateThemeMode(mode) },
-                        label = { Text(mode.label) }
+                        selected = settings.language == language,
+                        onClick = { viewModel.updateLanguage(language) },
+                        label = { Text(language.label) },
+                        modifier = Modifier.testTag("language_${language.name.lowercase()}")
                     )
                 }
             }
         }
 
         item {
-            Text("Accent Palette (12 SoulMind Themes)", style = MaterialTheme.typography.titleMedium)
+            Text(t("Theme Mode"), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = settings.themeMode == mode,
+                        onClick = { viewModel.updateThemeMode(mode) },
+                        label = { Text(t(mode.label)) }
+                    )
+                }
+            }
+        }
+
+        item {
+            Text(t("Accent Palette (12 SoulMind Themes)"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(ThemePalette.entries) { palette ->
@@ -501,7 +518,7 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
         }
 
         item {
-            Text("Chat Density", style = MaterialTheme.typography.titleMedium)
+            Text(t("Chat Density"), style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ChatDensity.entries.forEach { density ->
@@ -518,7 +535,7 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SwitchRow(
-                        "Collapse thinking blocks by default",
+                        t("Collapse thinking blocks by default"),
                         settings.collapseThinkingByDefault,
                         viewModel::updateCollapseThinking
                     )
@@ -533,19 +550,19 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
     val logs by viewModel.diagnostics.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val checks = listOf(
-        "Cleartext HTTP blocked globally (loopback only via network_security_config)",
-        "WebView preview hardened (no file/content/universal access, no mixed content)",
-        "API keys stored in AES-256 EncryptedSharedPreferences & excluded from backups",
-        "Zero main-thread runBlocking reads (reactive DataStore StateFlow cache)",
-        "Composite Room DB index on (sessionId, createdAt) & schema exported",
-        "Single shared OkHttpClient pool with explicit connect/read/write timeouts",
-        "Lifecycle-aware collectAsStateWithLifecycle() enforced across all screens",
-        "SHA-256 / SHA-512 integrity verifier rejecting legacy SHA-1 hashes",
-        "SSH/SFTP host key SHA-256 pinning with encrypted passwords & keys",
-        "Telegram bot allowlist & encrypted token never written to logs",
-        "MCP endpoints enforce HTTPS outside loopback hosts (tokens encrypted)",
-        "Explicit confirmation dialog before Shizuku or Root shell commands",
-        "Centralized SoulMindX branding & modular architecture (zero empty catches)"
+        t("Cleartext HTTP blocked globally (loopback only via network_security_config)"),
+        t("WebView preview hardened (no file/content/universal access, no mixed content)"),
+        t("API keys stored in AES-256 EncryptedSharedPreferences & excluded from backups"),
+        t("Zero main-thread runBlocking reads (reactive DataStore StateFlow cache)"),
+        t("Composite Room DB index on (sessionId, createdAt) & schema exported"),
+        t("Single shared OkHttpClient pool with explicit connect/read/write timeouts"),
+        t("Lifecycle-aware collectAsStateWithLifecycle() enforced across all screens"),
+        t("SHA-256 / SHA-512 integrity verifier rejecting legacy SHA-1 hashes"),
+        t("SSH/SFTP host key SHA-256 pinning with encrypted passwords & keys"),
+        t("Telegram bot allowlist & encrypted token never written to logs"),
+        t("MCP endpoints enforce HTTPS outside loopback hosts (tokens encrypted)"),
+        t("Explicit confirmation dialog before Shizuku or Root shell commands"),
+        t("Centralized SoulMindX branding & modular architecture (zero empty catches)")
     )
 
     LazyColumn(
@@ -556,7 +573,7 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    SwitchRow("App lock", settings.appLockEnabled, viewModel::updateAppLock)
+                    SwitchRow(t("App lock"), settings.appLockEnabled, viewModel::updateAppLock)
                     Text(
                         "When it is on, opening SoulMindX asks for the phone's own fingerprint or PIN, and leaving the app re-arms it. If the phone has no screen lock set, the app says so instead of pretending to be locked.",
                         style = MaterialTheme.typography.labelSmall,
@@ -576,7 +593,7 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
-                        Text("All Audit Safeguards Active", style = MaterialTheme.typography.titleMedium)
+                        Text(t("All Audit Safeguards Active"), style = MaterialTheme.typography.titleMedium)
                         Text(
                             "${checks.size} security & performance upgrades built into ${AppBranding.APP_NAME}",
                             style = MaterialTheme.typography.bodySmall
@@ -606,14 +623,13 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Diagnostics Log (${logs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                TextButton(onClick = viewModel::clearDiagnostics) { Text("Clear") }
+                TextButton(onClick = viewModel::clearDiagnostics) { Text(t("Clear")) }
             }
         }
 
         if (logs.isEmpty()) {
             item {
-                Text(
-                    "No diagnostic warnings or errors recorded.",
+                Text(t("No diagnostic warnings or errors recorded."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -654,7 +670,7 @@ private fun VoiceCard() {
     var selected by remember { mutableStateOf(speech?.voice ?: SpeechVoice.GEMINI) }
 
     Column(Modifier.fillMaxWidth()) {
-        Text("Voice", style = MaterialTheme.typography.titleMedium)
+        Text(t("Voice"), style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(4.dp))
         Text(
             "The Gemini voice needs the network and his Gemini key; the phone's voice works offline.",
