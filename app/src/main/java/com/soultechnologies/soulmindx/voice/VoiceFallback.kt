@@ -32,6 +32,12 @@ import kotlinx.coroutines.launch
 class VoiceFallback(
     private val context: Context,
     private val container: AppContainer,
+    /**
+     * Ask Android for on-device recognition only. It works where the phone has an offline
+     * Arabic model and fails where it does not, so the call says which one it is using instead
+     * of pretending the network is not there.
+     */
+    private val offlineOnly: Boolean = false,
     private val onHeard: (String) -> Unit,
     private val onReply: (String) -> Unit,
     private val onState: (String) -> Unit,
@@ -60,7 +66,13 @@ class VoiceFallback(
         } else {
             "الموديل السحابي"
         }
-        onState("$where · ${settings.activeModel}")
+        onState(
+            if (offlineOnly) {
+                "أوفلاين · التعرف على الكلام على الموبايل (محتاج عربي أوفلاين متحمّل)"
+            } else {
+                "$where · ${settings.activeModel}"
+            }
+        )
         if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         recognizer?.setRecognitionListener(listener)
         listen()
@@ -83,6 +95,9 @@ class VoiceFallback(
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            if (offlineOnly) {
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            }
         }
         runCatching { recognizer?.startListening(intent) }
             .onFailure { onError("مش قادر أشغّل الميكروفون: ${it.message}") }
