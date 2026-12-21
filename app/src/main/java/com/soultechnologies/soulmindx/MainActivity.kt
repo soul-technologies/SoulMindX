@@ -64,6 +64,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.ui.screens.AppLockScreen
 import com.soultechnologies.soulmindx.ui.screens.ConversationScreen
+import com.soultechnologies.soulmindx.ui.screens.LiveCallScreen
 import com.soultechnologies.soulmindx.ui.screens.SettingsScreen
 import com.soultechnologies.soulmindx.ui.screens.WorkspaceScreen
 import com.soultechnologies.soulmindx.ui.screens.integrations.ToolsHubScreen
@@ -185,6 +186,11 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
         factory = simpleFactory { IntegrationsViewModel(container) }
     )
 
+    var liveOpen by remember { mutableStateOf(false) }
+    if (liveOpen) {
+        LiveCallScreen(container = container, onClose = { liveOpen = false })
+        return
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
     var current by remember {
@@ -269,7 +275,8 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                             onSpeak = { text ->
                                 container.speech.speak(text)
                                 notify("Speaking the reply")
-                            }
+                            },
+                            onOpenLive = { liveOpen = true }
                         )
                         AppDestination.CHAT -> ConversationScreen(
                             viewModel = chatVm,
@@ -286,7 +293,8 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                             onSpeak = { text ->
                                 container.speech.speak(text)
                                 notify("Speaking the reply")
-                            }
+                            },
+                            onOpenLive = { liveOpen = true }
                         )
                         AppDestination.FILES -> WorkspaceScreen(
                             viewModel = workspaceVm,
