@@ -158,7 +158,12 @@ fun RemindersTab() {
         val upcoming = reminders.filterNot { it.delivered }.sortedBy { it.triggerAt }
         if (upcoming.isEmpty()) {
             Text(
-                "مفيش تذكيرات دلوقتي. قول في الشات: فكرني بعد ١٠ دقايق بإن أتصل بأمي.",
+                // Only sentences the parser is actually tested on: an example it cannot read
+                // would be the app promising something it does not do.
+                "مفيش تذكيرات دلوقتي. قول في الشات:\n" +
+                    "فكرني بعد ١٠ دقايق بإن أتصل بأمي\n" +
+                    "فكرني الساعة ٧ بالليل إن أتصل بأمي\n" +
+                    "ذكرني بكرة الساعة ٥ بالليل إن أروح الجيم",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp)
