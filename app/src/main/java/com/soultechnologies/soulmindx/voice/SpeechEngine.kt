@@ -146,6 +146,9 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
     fun stop() {
         runCatching { player?.stop(); player?.release() }
         player = null
+        // The spoken file used to survive stop(): every interrupted reply left a wav behind.
+        playingFile?.let { stale -> runCatching { stale.delete() } }
+        playingFile = null
         runCatching { system?.stop() }
     }
 
@@ -205,7 +208,17 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
 
     private val playerLock = Any()
 
+    /** The file the player is on, so stop() can delete it instead of leaking it. */
+    private var playingFile: File? = null
+
     private fun play(file: File, text: String, onDone: ((Boolean) -> Unit)?) {
+        playingFile = file
+        // Anything from an earlier run that never reached stop() goes now.
+        runCatching {
+            file.parentFile?.listFiles()
+                ?.filter { it != file && it.name.endsWith(".wav") }
+                ?.forEach { it.delete() }
+        }
         // stop() and play() used to race on the player and the reply went silent.
         synchronized(playerLock) {
         runCatching {
