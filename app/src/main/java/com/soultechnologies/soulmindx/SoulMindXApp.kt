@@ -16,6 +16,8 @@ class SoulMindXApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // The alarm is the trigger; this is what catches it when it does not fire.
+        com.soultechnologies.soulmindx.reminder.ReminderSweepWorker.ensureScheduled(this)
         appScope.launch {
             runCatching {
                 container.repository.ensureSeeded()
