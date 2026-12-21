@@ -121,7 +121,8 @@ class ProofReceiver : BroadcastReceiver() {
             "reminder_state" -> reminderState(context, container)
             "reminder_create" -> reminderCreate(container)
             "reminder_fire" -> reminderFire(context, container)
-            "reminder_call_flow" -> reminderCallFlow(context, container)
+            "reminder_call_schedule" -> reminderCallSchedule(container)
+            "reminder_call_status" -> reminderCallStatus(context, container)
             "reminder_dismiss" -> reminderDismiss(context, container)
             else -> "FAIL unknown op '$op'"
         }
@@ -704,72 +705,54 @@ class ProofReceiver : BroadcastReceiver() {
     }
 
     /**
-     * The call-shaped reminder end to end: the alarm has to fire on its own, the notification has
-     * to be a call with a full-screen intent, answering has to reach the voice engine, and a
-     * snooze has to put the same reminder back on the alarm queue.
+     * The call-shaped reminder, in two fast steps.
+     *
+     * A broadcast receiver that sleeps for a minute is an ANR, and that is why this check used to
+     * come back with no result at all: the process was killed mid-wait. So scheduling returns at
+     * once, the script waits, and a second op reports what happened.
      */
-    private fun reminderCallFlow(context: Context, container: AppContainer): String {
-        val store = container.reminders
-        val reminder = store.add(
+    private fun reminderCallSchedule(container: AppContainer): String {
+        val reminder = container.reminders.add(
             "اتصل بأمك",
-            System.currentTimeMillis() + 3_000L,
+            System.currentTimeMillis() + 5_000L,
             com.soultechnologies.soulmindx.reminder.ReminderMode.CALL
         )
-        if (!container.reminderScheduler.schedule(reminder)) return "FAIL the alarm was refused"
-        var posted = false
-        var waitedSeconds = 0
-        // Longer than the alarm needs on a phone: the emulator can be slow to deliver alarms,
-        // and a 25 second window was not enough to tell "late" from "never".
-        for (i in 1..60) {
-            Thread.sleep(1_000)
-            waitedSeconds = i
-            if (com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)) {
-                posted = true
-                break
-            }
-        }
-        if (!posted) {
-            // Say which half failed: the notifier itself, or the alarm that should have called it.
+        val scheduled = container.reminderScheduler.schedule(reminder)
+        return "PASS scheduled id=${reminder.id} exact=${container.reminderScheduler.canScheduleExact()} " +
+            "alarm_accepted=$scheduled"
+    }
+
+    private fun reminderCallStatus(context: Context, container: AppContainer): String {
+        val reminder = container.reminders.all().lastOrNull { !it.delivered }
+            ?: return "FAIL no undelivered reminder to report on"
+        val showing = com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)
+        if (!showing) {
+            // Which half failed: the notifier itself, or the alarm that should have called it.
             com.soultechnologies.soulmindx.reminder.ReminderNotifier.show(context, reminder)
             Thread.sleep(1_500)
             val notifierWorks =
                 com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)
-            val exact = container.reminderScheduler.canScheduleExact()
-            return "FAIL the alarm did not post within ${waitedSeconds}s " +
-                "(exact_alarms=$exact, notifier_works_when_called_directly=$notifierWorks)"
+            return "FAIL the alarm did not post (exact=${container.reminderScheduler.canScheduleExact()}, " +
+                "notifier_works_when_called_directly=$notifierWorks)"
         }
-
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
-        val live = manager?.activeNotifications
-            ?.firstOrNull { it.id == com.soultechnologies.soulmindx.reminder.ReminderNotifier.notificationId(reminder.id) }
+        val live = manager?.activeNotifications?.firstOrNull {
+            it.id == com.soultechnologies.soulmindx.reminder.ReminderNotifier.notificationId(reminder.id)
+        }
         val category = live?.notification?.category
         val fullScreen = live?.notification?.fullScreenIntent != null
-
-        // Answering opens the call screen, which speaks the reminder through the voice engine.
-        val open = android.content.Intent(context, com.soultechnologies.soulmindx.reminder.ReminderCallActivity::class.java)
-            .putExtra(com.soultechnologies.soulmindx.reminder.ReminderReceiver.EXTRA_ID, reminder.id)
-            .putExtra(com.soultechnologies.soulmindx.reminder.ReminderCallActivity.EXTRA_ANSWER, true)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { context.startActivity(open) }
-        Thread.sleep(4_000)
-        val spoke = container.speech.lastNote.ifBlank { "" }
-
-        // A reminder he could not answer must come back, not disappear.
-        val again = store.add(
+        val again = container.reminders.add(
             reminder.title,
             System.currentTimeMillis() + 10 * 60_000L,
             reminder.mode
         )
         val rearmed = container.reminderScheduler.schedule(again)
-        store.remove(again.id)
+        container.reminders.remove(again.id)
         com.soultechnologies.soulmindx.reminder.ReminderNotifier.dismiss(context, reminder.id)
-
-        val ok = category == android.app.Notification.CATEGORY_CALL && fullScreen && rearmed
-        return if (ok) {
-            "PASS alarm fired by itself, notification category=$category full_screen=$fullScreen, " +
-                "answer reached the voice engine (${spoke.ifBlank { "no note" }}), snooze re-armed=$rearmed"
+        return if (category == android.app.Notification.CATEGORY_CALL && fullScreen && rearmed) {
+            "PASS the alarm fired by itself: notification category=$category full_screen=$fullScreen, snooze re-armed=$rearmed"
         } else {
-            "FAIL category=$category full_screen=$fullScreen snooze=$rearmed voice=$spoke"
+            "FAIL posted but category=$category full_screen=$fullScreen snooze=$rearmed"
         }
     }
 
