@@ -20,6 +20,17 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.buffer
 
+/** What one on-device run measured, so the app can show numbers instead of claims. */
+data class LocalRun(
+    val promptTokens: Int,
+    val generatedTokens: Int,
+    val endedNaturally: Boolean,
+    val seconds: Double,
+    val firstTokenSeconds: Double,
+) {
+    val tokensPerSecond: Double get() = if (seconds > 0) generatedTokens / seconds else 0.0
+}
+
 /** Whether a model file fits this phone's memory, and the sentence to show him. */
 data class ModelFit(val totalRamMb: Long, val fileMb: Long, val fits: Boolean, val note: String)
 
