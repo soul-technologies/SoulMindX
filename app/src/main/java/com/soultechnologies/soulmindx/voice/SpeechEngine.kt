@@ -68,6 +68,9 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
     private var systemReady = false
     private var pendingSystem: Pair<String, ((Boolean) -> Unit)?>? = null
 
+    /** Who to tell when the phone's own voice has actually finished speaking. */
+    private var utteranceCallback: ((Boolean) -> Unit)? = null
+
     var voice: SpeechVoice
         get() = SpeechVoice.from(preferences.getString("voice", SpeechVoice.GEMINI.key))
         set(value) {
@@ -127,17 +130,36 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             }
             val file = File(context.cacheDir, "speech").apply { mkdirs() }
                 .resolve("reply-" + System.currentTimeMillis() + ".wav")
-            runCatching { file.writeBytes(audio) }.onFailure {
+            // Gemini TTS answers with raw PCM (audio/L16, 24 kHz, mono, 16-bit), not a RIFF
+            // file. MediaPlayer refuses it, which is why the Gemini voice was silent.
+            val playable = wavHeader(audio.size) + audio
+            runCatching { file.writeBytes(playable) }.onFailure {
                 lastNote = "Could not keep the spoken reply: ${it.message}"
                 speakWithPhone(text, onDone)
                 return@Thread
             }
             lastNote = ""
-            play(file, onDone)
+            play(file, text, onDone)
         }.start()
     }
 
-    private fun play(file: File, onDone: ((Boolean) -> Unit)?) {
+    /** A 44-byte RIFF header for 24 kHz mono 16-bit PCM, so a player accepts the payload. */
+    private fun wavHeader(dataSize: Int, sampleRate: Int = 24_000, channels: Int = 1, bits: Int = 16): ByteArray {
+        val byteRate = sampleRate * channels * bits / 8
+        fun le32(value: Int) = byteArrayOf(
+            (value and 0xFF).toByte(),
+            ((value shr 8) and 0xFF).toByte(),
+            ((value shr 16) and 0xFF).toByte(),
+            ((value shr 24) and 0xFF).toByte()
+        )
+        fun le16(value: Int) = byteArrayOf((value and 0xFF).toByte(), ((value shr 8) and 0xFF).toByte())
+        return "RIFF".toByteArray(Charsets.US_ASCII) + le32(36 + dataSize) +
+            "WAVEfmt ".toByteArray(Charsets.US_ASCII) + le32(16) + le16(1) + le16(channels) +
+            le32(sampleRate) + le32(byteRate) + le16(channels * bits / 8) + le16(bits) +
+            "data".toByteArray(Charsets.US_ASCII) + le32(dataSize)
+    }
+
+    private fun play(file: File, text: String, onDone: ((Boolean) -> Unit)?) {
         runCatching {
             player?.release()
             player = MediaPlayer().apply {
@@ -147,8 +169,9 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                     file.delete()
                 }
                 setOnErrorListener { _, _, _ ->
-                    onDone?.invoke(false)
                     file.delete()
+                    lastNote = "The Gemini voice could not play here, so the phone's voice spoke instead."
+                    speakWithPhone(text, onDone)
                     true
                 }
                 prepare()
@@ -156,7 +179,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             }
         }.onFailure {
             lastNote = "Could not play the spoken reply: ${it.message}"
-            onDone?.invoke(false)
+            speakWithPhone(text, onDone)
         }
     }
 
@@ -206,8 +229,8 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 }
                 pendingSystem?.let { (queued, callback) ->
                     pendingSystem = null
+                    utteranceCallback = callback
                     system?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
-                    callback?.invoke(true)
                 }
             } else {
                 lastNote = "This phone has no usable text-to-speech engine."
@@ -220,16 +243,27 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             system = created
             created.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) = Unit
-                override fun onDone(utteranceId: String?) = Unit
-                override fun onError(utteranceId: String?) = Unit
+                // "Done" now means the phone has finished speaking, so a call does not open the
+                // microphone over its own voice.
+                override fun onDone(utteranceId: String?) {
+                    val callback = utteranceCallback
+                    utteranceCallback = null
+                    callback?.invoke(true)
+                }
+
+                override fun onError(utteranceId: String?) {
+                    val callback = utteranceCallback
+                    utteranceCallback = null
+                    callback?.invoke(false)
+                }
             })
         }
         if (!systemReady) {
             pendingSystem = text to onDone
             return
         }
+        utteranceCallback = onDone
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
-        onDone?.invoke(true)
     }
 
     private companion object {
