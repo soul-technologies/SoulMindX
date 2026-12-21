@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -79,6 +80,7 @@ import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.ui.components.MessageBubble
 import com.soultechnologies.soulmindx.ui.components.ThinkingAccordion
 import com.soultechnologies.soulmindx.ui.viewmodel.ConversationViewModel
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,7 +148,7 @@ fun ConversationScreen(
                     )
                     Text(
                         text = buildString {
-                            append(settings.activeModel)
+                            append(displayModelName(settings.activeModel))
                             if (isCode && activeProject != null) {
                                 append(" • ")
                                 append(activeProject.name)
@@ -204,19 +206,19 @@ fun ConversationScreen(
                     onClick = onOpenLive,
                     modifier = Modifier.testTag("open_live_button")
                 ) {
-                    Icon(Icons.Default.Call, contentDescription = "Live call")
+                    Icon(Icons.Default.Call, contentDescription = t("Live call"))
                 }
                 IconButton(
                     onClick = { showHistorySheet = true },
                     modifier = Modifier.testTag("history_button")
                 ) {
-                    Icon(Icons.Default.History, contentDescription = "Conversation history")
+                    Icon(Icons.Default.History, contentDescription = t("Conversation history"))
                 }
                 IconButton(
                     onClick = { viewModel.startNewSession() },
                     modifier = Modifier.testTag("new_chat_button")
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "New conversation")
+                    Icon(Icons.Default.Add, contentDescription = t("New conversation"))
                 }
             }
         }
@@ -256,7 +258,7 @@ fun ConversationScreen(
                         onClick = onOpenSettingsProviders,
                         modifier = Modifier.testTag("setup_provider_button")
                     ) {
-                        Text("Setup")
+                        Text(t("Setup"))
                     }
                 }
             }
@@ -283,7 +285,7 @@ fun ConversationScreen(
             if (messages.isEmpty() && !streamState.isStreaming) {
                 ConversationEmptyState(
                     isCode = isCode,
-                    activeProjectName = activeProject?.name ?: "Starter Workspace",
+                    activeProjectName = activeProject?.name ?: t("Starter Workspace"),
                     onPickPrompt = { viewModel.updateDraft(it) }
                 )
             } else {
@@ -303,7 +305,7 @@ fun ConversationScreen(
                             onToggleSave = { viewModel.toggleSaveMessage(msg) },
                             onRegenerate = { viewModel.regenerateLast() },
                             onHandoffToCode = { onHandoffToCode(msg.text.take(1600)) },
-                            onCopied = { onNotify("Copied to clipboard") },
+                            onCopied = { onNotify(t("Copied to clipboard")) },
                             onSpeak = { onSpeak(msg.text) }
                         )
                     }
@@ -331,7 +333,7 @@ fun ConversationScreen(
                                 ) {
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         Text(
-                                            text = streamState.text.ifBlank { "Generating response…" },
+                                            text = streamState.text.ifBlank { t("Generating response…") },
                                             style = MaterialTheme.typography.bodyMedium
                                         )
                                         Spacer(Modifier.height(8.dp))
@@ -351,7 +353,11 @@ fun ConversationScreen(
         }
 
         // Composer
-        Surface(tonalElevation = 3.dp, color = MaterialTheme.colorScheme.surface) {
+        Surface(
+            tonalElevation = 3.dp,
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.imePadding()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -363,8 +369,8 @@ fun ConversationScreen(
                     onValueChange = viewModel::updateDraft,
                     placeholder = {
                         Text(
-                            if (isCode) "Ask about your workspace or paste code…"
-                            else "Ask anything…"
+                            if (isCode) t("Ask about your workspace or paste code…")
+                            else t("Ask anything…")
                         )
                     },
                     maxLines = 5,
@@ -381,7 +387,7 @@ fun ConversationScreen(
                     ) {
                         Icon(
                             Icons.Default.StopCircle,
-                            contentDescription = "Stop generation",
+                            contentDescription = t("Stop generation"),
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(30.dp)
                         )
@@ -394,7 +400,7 @@ fun ConversationScreen(
                     ) {
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
-                            contentDescription = "Send message",
+                            contentDescription = t("Send message"),
                             tint = if (draft.isNotBlank()) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(26.dp)
@@ -415,19 +421,19 @@ fun ConversationScreen(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = if (showArchived) "Archived Conversations" else "Recent Conversations",
+                        text = if (showArchived) t("Archived Conversations") else t("Recent Conversations"),
                         style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { viewModel.toggleShowArchived() }) {
-                        Text(if (showArchived) "Show active" else "Show archived")
+                        Text(if (showArchived) t("Show active") else t("Show archived"))
                     }
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = viewModel::updateSearch,
-                    placeholder = { Text("Filter conversations…") },
+                    placeholder = { Text(t("Filter conversations…")) },
                     leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                     singleLine = true,
                     shape = MaterialTheme.shapes.medium,
@@ -440,7 +446,7 @@ fun ConversationScreen(
                 }
                 if (filtered.isEmpty()) {
                     Text(
-                        text = if (showArchived) "No archived conversations." else "No saved conversations yet.",
+                        text = if (showArchived) t("No archived conversations.") else t("No saved conversations yet."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp)
@@ -475,7 +481,7 @@ fun ConversationScreen(
                                     IconButton(onClick = { viewModel.togglePin(session) }) {
                                         Icon(
                                             if (session.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
-                                            contentDescription = "Pin",
+                                            contentDescription = t("Pin"),
                                             tint = if (session.isPinned) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
@@ -484,14 +490,14 @@ fun ConversationScreen(
                                     IconButton(onClick = { viewModel.archiveSession(session.id, !session.isArchived) }) {
                                         Icon(
                                             if (session.isArchived) Icons.Default.Unarchive else Icons.Default.Archive,
-                                            contentDescription = if (session.isArchived) "Restore" else "Archive",
+                                            contentDescription = if (session.isArchived) t("Restore") else t("Archive"),
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
                                     IconButton(onClick = { viewModel.deleteSession(session.id) }) {
                                         Icon(
                                             Icons.Default.DeleteOutline,
-                                            contentDescription = "Delete",
+                                            contentDescription = t("Delete"),
                                             tint = MaterialTheme.colorScheme.error,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -506,6 +512,15 @@ fun ConversationScreen(
     }
 }
 
+/** A model saved as a content:// URI is a file, not a name: show the file's own name. */
+private fun displayModelName(raw: String): String {
+    val value = raw.trim()
+    if (value.isEmpty()) return t("No model")
+    if (!value.startsWith("content://") && !value.startsWith("file://")) return value
+    val last = android.net.Uri.decode(value.substringAfterLast('/'))
+    return last.ifBlank { t("Local model") }
+}
+
 @Composable
 private fun ConversationEmptyState(
     isCode: Boolean,
@@ -514,17 +529,17 @@ private fun ConversationEmptyState(
 ) {
     val suggestions = if (isCode) {
         listOf(
-            "Audit my workspace structure for improvements",
-            "Write a clean Kotlin coroutine retry helper",
-            "Explain how Main.kt is structured",
-            "Suggest unit tests for a Repository class"
+            t("Audit my workspace structure for improvements"),
+            t("Write a clean Kotlin coroutine retry helper"),
+            t("Explain how Main.kt is structured"),
+            t("Suggest unit tests for a Repository class")
         )
     } else {
         listOf(
-            "Summarize the trade-offs between Room and DataStore",
-            "Draft a concise release changelog for v1.0",
-            "Compare SSE streaming vs WebSockets on Android",
-            "Plan a focused 2-hour coding sprint"
+            t("Summarize the trade-offs between Room and DataStore"),
+            t("Draft a concise release changelog for v1.0"),
+            t("Compare SSE streaming vs WebSockets on Android"),
+            t("Plan a focused 2-hour coding sprint")
         )
     }
 
@@ -542,7 +557,7 @@ private fun ConversationEmptyState(
             ) {
                 Image(
                     painter = painterResource(R.drawable.soulmindx_hero_banner),
-                    contentDescription = "SoulMindX banner",
+                    contentDescription = t("SoulMindX banner"),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()
                 )
@@ -568,7 +583,7 @@ private fun ConversationEmptyState(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = if (isCode) "Coding inside $activeProjectName"
-                        else "Everyday research, writing & architecture",
+                        else t("Everyday research, writing & architecture"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFCBD2DF)
                     )
@@ -590,7 +605,7 @@ private fun ConversationEmptyState(
 
         item {
             Text(
-                text = "Quick starts",
+                text = t("Quick starts"),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -619,11 +634,11 @@ private fun ConversationEmptyState(
             ) {
                 AssistChip(
                     onClick = { },
-                    label = { Text("Encrypted key vault") }
+                    label = { Text(t("Encrypted key vault")) }
                 )
                 AssistChip(
                     onClick = { },
-                    label = { Text("Shared OkHttp pool") }
+                    label = { Text(t("Shared OkHttp pool")) }
                 )
             }
         }
