@@ -39,4 +39,21 @@ jobs:
             echo "These Kotlin files are empty:"; echo "$found"; exit 1
           fi
       - name: Compile main and the proof receiver
-        run: ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin --no-daemon --stacktrace 2>&1 | tee compile.log
+
+      # The job log is not readable without a token, so the first error is also written to a
+      # commit status, which is public: one line is enough to know what to fix.
+      - name: Publish the first compile error as a commit status
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LINE=$(grep -m1 -E '^e: |^e: file' compile.log | cut -c1-130)
+          if [ -z "$LINE" ]; then
+            LINE=$(grep -m1 -E 'FAILURE|error:|Unresolved|What went wrong' compile.log | cut -c1-130)
+          fi
+          if [ -z "$LINE" ]; then LINE="compile failed, see the job log"; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=failure -f context=compile-error -f description="$LINE" || true
