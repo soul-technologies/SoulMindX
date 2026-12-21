@@ -80,15 +80,15 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Memory, null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(8.dp))
-                        Text("GGUF model inspector", style = MaterialTheme.typography.titleMedium)
+                        Text(t("GGUF model inspector"), style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        "Device RAM: $availRam MB free / $totalRam MB total",
+                        t("Device RAM") + ": $availRam MB free / $totalRam MB total",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. Tap Run on this phone to make it the engine that answers: llama.cpp runs it here, with no server and no key. A model that does not fit this phone is refused before it loads. The command below is only for running it on a computer instead.",
+                        t("Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. Tap Run on this phone to make it the engine that answers: llama.cpp runs it here, with no server and no key. A model that does not fit this phone is refused before it loads. The command below is only for running it on a computer instead."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -110,7 +110,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Import .gguf model")
+                        Text(t("Import .gguf model"))
                     }
                 }
             }
@@ -119,7 +119,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
         if (models.isEmpty()) {
             item {
                 Text(
-                    "No GGUF models imported yet.",
+                    t("No GGUF models imported yet."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -145,7 +145,8 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                             }
                         }
                         Text(
-                            "Tensors: ${model.tensorCount} • Ctx: ${model.contextLength} • Est. RAM: ~$estRam MB (${if (fitsRam) "fits" else "tight"})",
+                            t("Tensors") + ": ${model.tensorCount} • " + t("Ctx") + ": ${model.contextLength} • " +
+                                t("Est. RAM") + ": ~$estRam MB (${if (fitsRam) t("fits") else t("tight")})",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (fitsRam) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                         )
@@ -168,28 +169,28 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                             Button(onClick = { viewModel.runModelOnDevice(model) }) {
                                 Icon(Icons.Default.Memory, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Run on this phone")
+                                Text(t("Run on this phone"))
                             }
                             Button(onClick = { viewModel.activateLocalServerForModel(model) }) {
                                 Icon(Icons.Default.PlayArrow, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Use")
+                                Text(t("Use"))
                             }
                             OutlinedButton(onClick = { viewModel.probeLocalServer(model.serverPort) }) {
-                                Text("Probe")
+                                Text(t("Probe"))
                             }
                             OutlinedButton(onClick = {
                                 clipboard.setText(AnnotatedString(model.buildLlamaServerCommand()))
                             }) {
-                                Text("Copy cmd")
+                                Text(t("Copy cmd"))
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            TextButton(onClick = { editing = model }) { Text("Tune Params") }
+                            TextButton(onClick = { editing = model }) { Text(t("Tune Params")) }
                             TextButton(onClick = { viewModel.verifyGgufSha256(model) }) {
                                 Icon(Icons.Default.VerifiedUser, null, Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("Compute SHA-256")
+                                Text(t("Compute SHA-256"))
                             }
                         }
                     }
@@ -206,13 +207,13 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
 
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Tune ${model.displayName}") },
+            title = { Text(t("Tune") + " " + model.displayName) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(ctx, { ctx = it }, label = { Text("Context length") }, singleLine = true)
-                    OutlinedTextField(threads, { threads = it }, label = { Text("CPU threads") }, singleLine = true)
-                    OutlinedTextField(gpuLayers, { gpuLayers = it }, label = { Text("GPU layers (-ngl)") }, singleLine = true)
-                    OutlinedTextField(port, { port = it }, label = { Text("Loopback server port") }, singleLine = true)
+                    OutlinedTextField(ctx, { ctx = it }, label = { Text(t("Context length")) }, singleLine = true)
+                    OutlinedTextField(threads, { threads = it }, label = { Text(t("CPU threads")) }, singleLine = true)
+                    OutlinedTextField(gpuLayers, { gpuLayers = it }, label = { Text(t("GPU layers (-ngl)")) }, singleLine = true)
+                    OutlinedTextField(port, { port = it }, label = { Text(t("Loopback server port")) }, singleLine = true)
                 }
             },
             confirmButton = {
