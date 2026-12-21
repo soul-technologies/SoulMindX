@@ -110,11 +110,15 @@ class MainActivity : ComponentActivity() {
         val container = (application as SoulMindXApp).container
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
+            // The proof run photographs the Arabic interface without changing his saved setting.
+            val proofLanguage = intent.getStringExtra("app_language")
+                ?.let { name -> runCatching { AppLanguage.valueOf(name) }.getOrNull() }
+            val language = proofLanguage ?: settings.language
             SoulMindXTheme(themeMode = settings.themeMode, palette = settings.palette) {
                 // Arabic is a right to left language, so the whole tree flips with it.
-                Lang.current = settings.language
+                Lang.current = language
                 CompositionLocalProvider(
-                    LocalLayoutDirection provides if (settings.language == AppLanguage.ARABIC) {
+                    LocalLayoutDirection provides if (language == AppLanguage.ARABIC) {
                         LayoutDirection.Rtl
                     } else {
                         LayoutDirection.Ltr
