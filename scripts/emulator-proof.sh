@@ -199,6 +199,10 @@ shot about
 adb shell am start -S -n "$MAIN" --ei settings_tab 6 > /dev/null 2>&1
 sleep 6
 shot reminders
+# The provider configuration dialog: it used to come up transparent over the provider list.
+adb shell am start -S -n "$MAIN" --ei settings_tab 0 --es provider_dialog ON_DEVICE > /dev/null 2>&1
+sleep 6
+shot providers-dialog
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
 # The three restarts above can drop the accessibility binding, so put it back before the
