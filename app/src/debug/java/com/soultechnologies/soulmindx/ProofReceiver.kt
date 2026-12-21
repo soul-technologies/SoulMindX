@@ -632,7 +632,8 @@ class ProofReceiver : BroadcastReceiver() {
         if (modelPath.isBlank()) return "FAIL no model path"
         val file = java.io.File(modelPath)
         if (!file.isFile) return "FAIL model file missing at $modelPath"
-        val fit = transport.fit(container.context, file.length())
+        val fit = com.soultechnologies.soulmindx.integrations.local.ModelFiles
+            .fit(container.context, file.length())
         val started = System.currentTimeMillis()
         val text = StringBuilder()
         var tokens = 0
