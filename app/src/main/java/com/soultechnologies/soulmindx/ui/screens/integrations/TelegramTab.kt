@@ -1,5 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
 
+import com.soultechnologies.soulmindx.ui.i18n.t
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,14 +72,14 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                 )
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Telegram Bot Bridge", style = MaterialTheme.typography.titleMedium)
+                    Text(t("Telegram Bot Bridge"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "Status: ${state.statusText}${if (cfg.botUsername.isNotBlank() && state.botUsername.isBlank()) " (${cfg.botUsername})" else ""}",
+                        t("Status") + ": ${state.statusText}${if (cfg.botUsername.isNotBlank() && state.botUsername.isBlank()) " (${cfg.botUsername})" else ""}",
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Forwards authorized messages from Telegram to your active SoulMindX AI provider using encrypted bot tokens.",
+                        t("Forwards authorized messages from Telegram to your active SoulMindX AI provider using encrypted bot tokens."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -96,13 +97,13 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                         ) {
                             Icon(if (state.isRunning) Icons.Default.Stop else Icons.Default.PlayArrow, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text(if (state.isRunning) "Stop Bridge" else "Start Bridge")
+                            Text(if (state.isRunning) t("Stop Bridge") else t("Start Bridge"))
                         }
                         OutlinedButton(onClick = {
                             viewModel.saveTelegramConfig(token, allowedChats, sysPrompt, autoReply)
                             viewModel.verifyTelegramBot(token)
                         }) {
-                            Text("Verify Token")
+                            Text(t("Verify Token"))
                         }
                     }
                 }
@@ -115,7 +116,7 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                     OutlinedTextField(
                         value = token,
                         onValueChange = { token = it },
-                        label = { Text("BotFather Token (stored encrypted)") },
+                        label = { Text(t("BotFather Token (stored encrypted)")) },
                         visualTransformation = PasswordVisualTransformation(),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
@@ -123,25 +124,25 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                     OutlinedTextField(
                         value = allowedChats,
                         onValueChange = { allowedChats = it },
-                        label = { Text("Allowed Chat IDs (comma-separated, recommended)") },
+                        label = { Text(t("Allowed Chat IDs (comma-separated, recommended)")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = sysPrompt,
                         onValueChange = { sysPrompt = it },
-                        label = { Text("Bridge System Prompt") },
+                        label = { Text(t("Bridge System Prompt")) },
                         minLines = 2,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Auto-reply with active AI provider", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                        Text(t("Auto-reply with active AI provider"), modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                         Switch(checked = autoReply, onCheckedChange = { autoReply = it })
                     }
                     Button(
                         onClick = { viewModel.saveTelegramConfig(token, allowedChats, sysPrompt, autoReply) },
                         modifier = Modifier.fillMaxWidth()
-                    ) { Text("Save Telegram Settings") }
+                    ) { Text(t("Save Telegram Settings")) }
                 }
             }
         }
@@ -149,18 +150,18 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
         item {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Send Test Message", style = MaterialTheme.typography.titleSmall)
+                    Text(t("Send Test Message"), style = MaterialTheme.typography.titleSmall)
                     OutlinedTextField(
                         value = testChatId,
                         onValueChange = { testChatId = it },
-                        label = { Text("Target numeric Chat ID") },
+                        label = { Text(t("Target numeric Chat ID")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
                         value = testText,
                         onValueChange = { testText = it },
-                        label = { Text("Message text") },
+                        label = { Text(t("Message text")) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -170,14 +171,14 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Send")
+                        Text(t("Send"))
                     }
                 }
             }
         }
 
         if (state.logs.isNotEmpty()) {
-            item { Text("Live Activity (${state.logs.size})", style = MaterialTheme.typography.titleMedium) }
+            item { Text(t("Live Activity") + " (${state.logs.size})", style = MaterialTheme.typography.titleMedium) }
             items(state.logs, key = { it.id }) { entry ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(modifier = Modifier.padding(10.dp)) {
