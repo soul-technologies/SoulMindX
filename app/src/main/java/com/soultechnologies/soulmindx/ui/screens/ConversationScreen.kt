@@ -81,6 +81,7 @@ import com.soultechnologies.soulmindx.ui.components.MessageBubble
 import com.soultechnologies.soulmindx.ui.components.ThinkingAccordion
 import com.soultechnologies.soulmindx.ui.viewmodel.ConversationViewModel
 import com.soultechnologies.soulmindx.ui.i18n.t
+import com.soultechnologies.soulmindx.core.displayModelName
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,7 +149,7 @@ fun ConversationScreen(
                     )
                     Text(
                         text = buildString {
-                            append(displayModelName(settings.activeModel))
+                            append(headerModelName(settings.activeModel))
                             if (isCode && activeProject != null) {
                                 append(" • ")
                                 append(activeProject.name)
@@ -512,14 +513,8 @@ fun ConversationScreen(
     }
 }
 
-/** A model saved as a content:// URI is a file, not a name: show the file's own name. */
-private fun displayModelName(raw: String): String {
-    val value = raw.trim()
-    if (value.isEmpty()) return t("No model")
-    if (!value.startsWith("content://") && !value.startsWith("file://")) return value
-    val last = android.net.Uri.decode(value.substringAfterLast('/'))
-    return last.ifBlank { t("Local model") }
-}
+/** The chat header shows the model by its file name, never by the reference it is stored as. */
+private fun headerModelName(raw: String): String = displayModelName(raw).ifBlank { t("No model") }
 
 @Composable
 private fun ConversationEmptyState(
