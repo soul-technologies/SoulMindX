@@ -3,7 +3,6 @@ package com.soultechnologies.soulmindx
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -74,6 +73,12 @@ import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
 import com.soultechnologies.soulmindx.ui.viewmodel.WorkspaceViewModel
 import kotlinx.coroutines.launch
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.soultechnologies.soulmindx.core.AppLanguage
+import com.soultechnologies.soulmindx.ui.i18n.Lang
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 private enum class AppDestination(
     val label: String,
@@ -98,17 +103,30 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        // Deliberately NOT edge to edge: with the window drawing under the system bars Android
+        // stops resizing it for the keyboard, and the ime inset that Compose would use to
+        // compensate does not exist before Android 11. That is why the message box was hidden
+        // behind the keyboard on Android 10. The theme's transparent bars still look the same.
         val container = (application as SoulMindXApp).container
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
             SoulMindXTheme(themeMode = settings.themeMode, palette = settings.palette) {
-                SoulMindXRoot(
-                    container = container,
-                    // A caller can open straight on a Settings tab (used by the proof run to
-                    // photograph About); without it the app opens where it always did.
-                    initialSettingsTab = intent.getIntExtra("settings_tab", -1),
-                )
+                // Arabic is a right to left language, so the whole tree flips with it.
+                Lang.current = settings.language
+                CompositionLocalProvider(
+                    LocalLayoutDirection provides if (settings.language == AppLanguage.ARABIC) {
+                        LayoutDirection.Rtl
+                    } else {
+                        LayoutDirection.Ltr
+                    }
+                ) {
+                    SoulMindXRoot(
+                        container = container,
+                        // A caller can open straight on a Settings tab (used by the proof run to
+                        // photograph About); without it the app opens where it always did.
+                        initialSettingsTab = intent.getIntExtra("settings_tab", -1),
+                    )
+                }
             }
         }
     }
@@ -226,10 +244,10 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                                 icon = {
                                     Icon(
                                         if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
+                                        contentDescription = t(dest.label)
                                     )
                                 },
-                                label = { Text(dest.label, maxLines = 1) },
+                                label = { Text(t(dest.label), maxLines = 1) },
                                 modifier = Modifier.testTag(dest.tag)
                             )
                         }
@@ -252,7 +270,7 @@ private fun SoulMindXRoot(container: AppContainer, initialSettingsTab: Int = -1)
                                 icon = {
                                     Icon(
                                         if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = dest.label
+                                        contentDescription = t(dest.label)
                                     )
                                 },
                                 label = { Text(dest.label, maxLines = 1) },
