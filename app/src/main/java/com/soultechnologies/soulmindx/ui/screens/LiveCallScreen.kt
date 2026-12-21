@@ -65,6 +65,7 @@ import com.soultechnologies.soulmindx.voice.LiveAudio
 import com.soultechnologies.soulmindx.voice.LiveSession
 import com.soultechnologies.soulmindx.voice.VoiceFallback
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import android.content.Intent
 
 /**
@@ -207,6 +208,47 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     onClick = { controller.useFallback(offlineOnly = true) },
                     label = { Text("أوفلاين") },
                     modifier = Modifier.testTag("live_mode_offline")
+                )
+            }
+            // Which language the recogniser listens for. It is a choice he makes, not something
+            // guessed from the audio: a service that mis-hears English as Arabic otherwise hands
+            // the model the wrong language, and the reply follows the wrong language.
+            Spacer(Modifier.height(8.dp))
+            val callSettings by container.settings.settings.collectAsStateWithLifecycle()
+            val listenLanguage = runCatching {
+                com.soultechnologies.soulmindx.core.AppLanguage.valueOf(callSettings.recognitionLanguage)
+            }.getOrNull() ?: callSettings.language
+            val languageScope = androidx.compose.runtime.rememberCoroutineScope()
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("لغة السماع", style = MaterialTheme.typography.labelMedium)
+                FilterChip(
+                    selected = listenLanguage == com.soultechnologies.soulmindx.core.AppLanguage.ARABIC,
+                    onClick = {
+                        languageScope.launch {
+                            container.settings.updateRecognitionLanguage(
+                                com.soultechnologies.soulmindx.core.AppLanguage.ARABIC
+                            )
+                        }
+                        controller.reloadLanguage()
+                    },
+                    label = { Text("عربي") },
+                    modifier = Modifier.testTag("live_lang_ar")
+                )
+                FilterChip(
+                    selected = listenLanguage == com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH,
+                    onClick = {
+                        languageScope.launch {
+                            container.settings.updateRecognitionLanguage(
+                                com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH
+                            )
+                        }
+                        controller.reloadLanguage()
+                    },
+                    label = { Text("إنجليزي") },
+                    modifier = Modifier.testTag("live_lang_en")
                 )
             }
             // The typing field sits above every notice, not below them: on a phone whose speech
@@ -563,6 +605,11 @@ class LiveCallController(
         )
         fallback = layer
         layer.start()
+    }
+
+    /** The listening language changed on screen: the next listen asks for the new one. */
+    fun reloadLanguage() {
+        fallback?.reloadLanguage()
     }
 
     /** A typed turn, for a phone whose speech service will not listen. */
