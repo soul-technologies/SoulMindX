@@ -398,6 +398,7 @@ class VoiceFallback(
                 }
             }
             main.removeCallbacks(filler)
+            val reply = builder.toString().trim()
             if (reply.isBlank()) {
                 onError(failure ?: "مفيش رد من الموديل")
                 resumeListening()
