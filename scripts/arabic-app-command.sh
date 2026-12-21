@@ -58,6 +58,9 @@ prove_once() {
 }
 
 # Schedule now, let the alarm have its minute outside the receiver, then ask what happened.
+# The typed turn in the call, which needs no recogniser: this is what keeps the call usable
+# on a phone whose speech service refuses to listen.
+prove_once call_typed 40
 prove_once reminder_call_schedule 40
 sleep 30
 adb shell dumpsys alarm > "$OUT/alarms.txt" 2>&1 || true
