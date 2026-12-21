@@ -111,9 +111,8 @@ class AiProviderClient(
             sharedHttpClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
                     val errBody = response.body?.string()?.take(300).orEmpty()
-                    val reason = "HTTP ${response.code}: ${errBody.ifBlank { response.message }}"
-                    AppLogger.warn("AiProviderClient", "${config.kind.displayName} returned $reason")
-                    emit(AiStreamEvent.Failed(reason))
+                    AppLogger.warn("AiProviderClient", "${config.kind.displayName} returned HTTP ${response.code}")
+                    emit(AiStreamEvent.Failed(describeHttpFailure(response.code, config.kind)))
                     return@flow
                 }
                 val source = response.body?.byteStream()
@@ -154,7 +153,7 @@ class AiProviderClient(
             emit(AiStreamEvent.Completed(textBuffer.toString(), thinkingBuffer.toString(), elapsed, calls))
         } catch (err: Exception) {
             AppLogger.error("AiProviderClient", "Streaming error from ${config.kind.displayName}", err)
-            emit(AiStreamEvent.Failed(err.message ?: "Network error while contacting provider."))
+            emit(AiStreamEvent.Failed(describeNetworkFailure(err)))
         }
     }.flowOn(Dispatchers.IO)
 
@@ -165,8 +164,11 @@ class AiProviderClient(
                 val requestBuilder = Request.Builder().header("User-Agent", AppBranding.USER_AGENT)
                 val req = when (kind) {
                     ProviderKind.GEMINI -> {
-                        val encoded = URLEncoder.encode(apiKey, "UTF-8")
-                        requestBuilder.url("$resolvedBase/models?key=$encoded").get().build()
+                        // A key in a URL ends up in logs and exception messages; the header
+                        // carries it and nothing else does.
+                        requestBuilder.url("$resolvedBase/models")
+                            .header("x-goog-api-key", apiKey)
+                            .get().build()
                     }
                     ProviderKind.ANTHROPIC -> {
                         requestBuilder.url("$resolvedBase/models")
@@ -259,13 +261,46 @@ class AiProviderClient(
                 put("tools", geminiToolsArray(config.tools))
             }
         }
-        val encodedKey = URLEncoder.encode(config.apiKey, "UTF-8")
-        val url = "$baseUrl/models/$model:streamGenerateContent?alt=sse&key=$encodedKey"
+        val url = "$baseUrl/models/$model:streamGenerateContent?alt=sse"
         return Request.Builder()
             .url(url)
             .header("User-Agent", AppBranding.USER_AGENT)
+            .header("x-goog-api-key", config.apiKey)
             .post(bodyObj.toString().toRequestBody(mediaJson))
             .build()
+    }
+
+    /** What went wrong, in one Arabic line, with what he can do about it. */
+    private fun describeHttpFailure(code: Int, kind: ProviderKind): String = when {
+        code == 401 || code == 403 ->
+            "المفتاح مرفوض من ${kind.displayName}. راجع المفتاح في الإعدادات ← المزوّدون."
+        code == 429 ->
+            "وصلت لحد الاستخدام المسموح على ${kind.displayName}. استنى شوية وجرّب تاني، أو حوّل على موديل على الموبايل."
+        code == 404 ->
+            "الموديل مش موجود على ${kind.displayName}. اختار موديل تاني من الإعدادات."
+        code in 500..599 ->
+            "خدمة ${kind.displayName} عندها مشكلة دلوقتي. جرّب بعد شوية."
+        code == 400 ->
+            "الطلب مرفوض من ${kind.displayName}. غالبًا الإعدادات أو الموديل محتاجين مراجعة."
+        else ->
+            "الطلب فشل على ${kind.displayName} (كود $code). جرّب تاني، ولو اتكرر راجع الإعدادات."
+    }
+
+    /** The network failures he actually hits, said plainly instead of a Java class name. */
+    private fun describeNetworkFailure(err: Throwable): String {
+        val text = (err.message ?: "").lowercase()
+        return when {
+            text.contains("cleartext") ->
+                "العنوان ده http مش https، وأندرويد مانع الاتصال غير المشفّر. استخدم https أو عنوان الكمبيوتر على الشبكة المحلية المسموح."
+            text.contains("unknownhost") || text.contains("unable to resolve host") ->
+                "مش قادر أوصل للسيرفر: العنوان مش معروف. اتأكد من النت ومن عنوان الخدمة في الإعدادات."
+            text.contains("timeout") || text.contains("timed out") ->
+                "السيرفر اتأخر في الرد. جرّب تاني، ولو النت ضعيف حوّل على الموديل اللي على الموبايل."
+            text.contains("connect") || text.contains("failed to connect") ->
+                "مش قادر أفتح اتصال بالسيرفر. اتأكد إن النت شغال وإن العنوان صح."
+            else ->
+                "حصلت مشكلة في الاتصال. جرّب تاني، ولو اتكررت راجع الإعدادات."
+        }
     }
 
     private fun buildOpenAiCompatRequest(baseUrl: String, model: String, config: AiRequestConfig): Request {
