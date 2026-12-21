@@ -66,7 +66,8 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
 
     private var system: TextToSpeech? = null
     private var systemReady = false
-    private var pendingSystem: Pair<String, ((Boolean) -> Unit)?>? = null
+    /** Requests made before the engine finished loading, in the order they were made. */
+    private val pendingSystem = ArrayDeque<Pair<String, ((Boolean) -> Unit)?>>()
 
     /** Who to tell when the phone's own voice has actually finished speaking. */
     private var utteranceCallback: ((Boolean) -> Unit)? = null
@@ -227,16 +228,15 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
                     system?.setLanguage(Locale("ar"))
                 }
-                pendingSystem?.let { (queued, callback) ->
-                    pendingSystem = null
+                while (pendingSystem.isNotEmpty()) {
+                    val (queued, callback) = pendingSystem.removeFirst()
                     utteranceCallback = callback
                     system?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
                 }
             } else {
                 lastNote = "This phone has no usable text-to-speech engine."
-                pendingSystem?.let { (_, callback) ->
-                    pendingSystem = null
-                    callback?.invoke(false)
+                while (pendingSystem.isNotEmpty()) {
+                    pendingSystem.removeFirst().second?.invoke(false)
                 }
             }
         }.also { created ->
@@ -259,7 +259,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             })
         }
         if (!systemReady) {
-            pendingSystem = text to onDone
+            pendingSystem.addLast(text to onDone)
             return
         }
         utteranceCallback = onDone
