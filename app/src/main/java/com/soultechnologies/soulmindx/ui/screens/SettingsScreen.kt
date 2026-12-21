@@ -51,8 +51,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -779,6 +781,36 @@ private fun VoiceCard() {
                     }) { Text(label, maxLines = 1) }
                 }
             }
+        }
+
+        // Which language the recogniser listens for. A service can hear English as Arabic and hand
+        // the model the wrong language, so this is his choice rather than a guess.
+        Spacer(Modifier.height(10.dp))
+        Text("لغة التعرف على الكلام", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "المكالمة بتسمعك باللغة اللي تختارها هنا. لو سمعتك بلغة تانية، بيقولك في سطر.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        val settingsRepo = (context.applicationContext as? SoulMindXApp)?.container?.settings
+        var recognitionChoice by remember {
+            mutableStateOf(settingsRepo?.settings?.value?.recognitionLanguage.orEmpty())
+        }
+        val recognitionScope = rememberCoroutineScope()
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(
+                com.soultechnologies.soulmindx.core.AppLanguage.ARABIC to "عربي",
+                com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH to "إنجليزي"
+            ).forEach { (value, label) ->
+                TextButton(onClick = {
+                    recognitionChoice = value.name
+                    recognitionScope.launch { settingsRepo?.updateRecognitionLanguage(value) }
+                }) { Text(if (recognitionChoice == value.name) "✓ $label" else label) }
+            }
+            TextButton(onClick = {
+                recognitionChoice = ""
+                recognitionScope.launch { settingsRepo?.updateRecognitionLanguage(null) }
+            }) { Text("زي لغة التطبيق") }
         }
 
         speech?.lastNote?.takeIf { it.isNotBlank() }?.let { note ->
