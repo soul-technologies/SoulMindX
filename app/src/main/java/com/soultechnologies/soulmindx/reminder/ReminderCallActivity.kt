@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -85,6 +86,17 @@ class ReminderCallActivity : ComponentActivity() {
                     answered = answered,
                     note = note,
                     onAnswer = answer,
+                    onSnooze = {
+                        // Hanging up must not lose it: the same reminder comes back in ten
+                        // minutes, with the shape he chose, and the alarm is re-armed.
+                        val again = container.reminders.add(
+                            reminder.title,
+                            System.currentTimeMillis() + 10 * 60_000L,
+                            reminder.mode
+                        )
+                        container.reminderScheduler.schedule(again)
+                        finish()
+                    },
                     onClose = { finish() }
                 )
             }
@@ -108,6 +120,7 @@ private fun ReminderCallScreen(
     answered: Boolean,
     note: String,
     onAnswer: () -> Unit,
+    onSnooze: () -> Unit,
     onClose: () -> Unit
 ) {
     Column(
@@ -171,6 +184,17 @@ private fun ReminderCallScreen(
                 }
                 Spacer(Modifier.height(12.dp))
             }
+            OutlinedButton(
+                onClick = onSnooze,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(58.dp)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = null)
+                Spacer(Modifier.size(10.dp))
+                Text("فكّرني تاني بعد ١٠ دقايق", style = MaterialTheme.typography.titleMedium)
+            }
+            Spacer(Modifier.height(12.dp))
             OutlinedButton(
                 onClick = onClose,
                 modifier = Modifier
