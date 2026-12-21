@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.PushPin
@@ -87,6 +88,7 @@ fun ConversationScreen(
     onHandoffToCode: (String) -> Unit,
     onNotify: (String) -> Unit,
     onSpeak: (String) -> Unit = {},
+    onOpenLive: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -198,6 +200,12 @@ fun ConversationScreen(
                     }
                 }
 
+                IconButton(
+                    onClick = onOpenLive,
+                    modifier = Modifier.testTag("open_live_button")
+                ) {
+                    Icon(Icons.Default.Call, contentDescription = "Live call")
+                }
                 IconButton(
                     onClick = { showHistorySheet = true },
                     modifier = Modifier.testTag("history_button")
