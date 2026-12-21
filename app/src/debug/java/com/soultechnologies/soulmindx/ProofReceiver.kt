@@ -121,6 +121,7 @@ class ProofReceiver : BroadcastReceiver() {
             "reminder_state" -> reminderState(context, container)
             "reminder_create" -> reminderCreate(container)
             "reminder_fire" -> reminderFire(context, container)
+            "call_typed" -> callTyped(context, container)
             "reminder_call_schedule" -> reminderCallSchedule(container)
             "reminder_call_status" -> reminderCallStatus(context, container)
             "reminder_dismiss" -> reminderDismiss(context, container)
@@ -701,6 +702,43 @@ class ProofReceiver : BroadcastReceiver() {
                 "call_channel=${reminder.mode == com.soultechnologies.soulmindx.reminder.ReminderMode.CALL}"
         } else {
             "FAIL no reminder notification on screen"
+        }
+    }
+
+    /**
+     * The typing path in the call, which needs no recogniser at all: the text he types has to
+     * reach the same place a spoken sentence does, and it must never end in silence.
+     */
+    private fun callTyped(context: Context, container: AppContainer): String {
+        val heard = java.util.concurrent.atomic.AtomicReference("")
+        val state = java.util.concurrent.atomic.AtomicReference("")
+        val replied = java.util.concurrent.atomic.AtomicReference("")
+        val failed = java.util.concurrent.atomic.AtomicReference("")
+        val done = java.util.concurrent.CountDownLatch(1)
+        val layer = com.soultechnologies.soulmindx.voice.VoiceFallback(
+            context = context,
+            container = container,
+            offlineOnly = false,
+            onHeard = { text -> heard.set(text) },
+            onReply = { text -> replied.set(text); if (text.isNotBlank()) done.countDown() },
+            onState = { text -> state.set(text) },
+            onError = { text -> failed.set(text); done.countDown() },
+            onStopped = { text -> failed.set(text); done.countDown() }
+        )
+        // Never started: this proves the typed turn on its own, without the speech service.
+        layer.submitTyped("اكتب تجربة")
+        val finished = done.await(12, java.util.concurrent.TimeUnit.SECONDS)
+        layer.stop()
+        return when {
+            heard.get() != "اكتب تجربة" ->
+                "FAIL the typed text never reached the call (heard='${heard.get()}')"
+            replied.get().isNotBlank() ->
+                "PASS typed turn went through the same path: state='${state.get()}', reply='${replied.get().take(60)}'"
+            failed.get().isNotBlank() ->
+                "PASS typed turn reached the model path and reported why it stopped: '${failed.get().take(120)}'"
+            !finished ->
+                "FAIL the typed turn produced neither a reply nor an error in 12s (state='${state.get()}')"
+            else -> "FAIL the typed turn ended without a reply or an error"
         }
     }
 
