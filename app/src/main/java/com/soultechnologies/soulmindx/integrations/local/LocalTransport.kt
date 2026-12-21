@@ -55,6 +55,10 @@ class LocalTransport(private val context: Context) {
             return@callbackFlow
         }
         val handle = lib.create()
+        // cancel() dereferences the pointer and destroy() frees it, so the two must never race:
+        // whichever gets there first wins, and the other is skipped.
+        val handleLock = Any()
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         val started = System.currentTimeMillis()
         val firstTokenAt = AtomicLong(0)
         val text = StringBuilder()
@@ -181,11 +185,15 @@ class LocalTransport(private val context: Context) {
                 trySend(AiStreamEvent.Failed(err.message ?: "Local inference failed."))
                 close()
             } finally {
-                runCatching { lib.destroy(handle) }
+                synchronized(handleLock) {
+                    if (finished.compareAndSet(false, true)) runCatching { lib.destroy(handle) }
+                }
             }
         }
         awaitClose {
-            runCatching { lib.cancel(handle) }
+            synchronized(handleLock) {
+                if (!finished.get()) runCatching { lib.cancel(handle) }
+            }
             worker.cancel()
         }
     }.flowOn(Dispatchers.IO)
