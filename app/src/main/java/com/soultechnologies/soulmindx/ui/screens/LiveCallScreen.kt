@@ -271,6 +271,28 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     onClick = { controller.retry() },
                     modifier = Modifier.testTag("live_retry")
                 ) { Text("جرّب تاني") }
+                Spacer(Modifier.height(10.dp))
+                // A call screen he cannot talk to is a dead end. Typing keeps the call working.
+                var typed by remember { mutableStateOf("") }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = typed,
+                        onValueChange = { typed = it },
+                        modifier = Modifier.weight(1f).testTag("live_typed"),
+                        placeholder = { Text("اكتب رسالتك هنا بدل ما تتكلم") },
+                        maxLines = 3
+                    )
+                    Button(
+                        onClick = {
+                            controller.sendTyped(typed)
+                            typed = ""
+                        },
+                        modifier = Modifier.testTag("live_typed_send")
+                    ) { Text("ابعت") }
+                }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -470,6 +492,22 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         )
         fallback = layer
         layer.start()
+    }
+
+    /** A typed turn, for a phone whose speech service will not listen. */
+    fun sendTyped(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        stopped.value = ""
+        val layer = fallback
+        if (layer != null) {
+            layer.submitTyped(clean)
+        } else {
+            // The live socket has no typed turn, so this uses the recogniser-free path instead:
+            // same model, same voice, just no microphone.
+            useFallback(offlineOnly = false)
+            fallback?.submitTyped(clean)
+        }
     }
 
     /** Back to the live path. */
