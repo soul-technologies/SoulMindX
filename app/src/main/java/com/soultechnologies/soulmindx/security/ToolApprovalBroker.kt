@@ -164,7 +164,7 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         return out
     }
 
-    private companion object {
+    companion object {
         /** Tools that always show the card, whatever he tapped before. */
         val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "screen_type")
 
@@ -172,7 +172,7 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         const val APPROVAL_WAIT_MS = 120_000L
 
         /** How each tool is named to him, in his own language. */
-        val ARABIC_NAMES = mapOf(
+        private val ARABIC_NAMES = mapOf(
             "list_files" to "عرض الملفات",
             "read_file" to "قراءة ملف",
             "write_file" to "كتابة ملف",
