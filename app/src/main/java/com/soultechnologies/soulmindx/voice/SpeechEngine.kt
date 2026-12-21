@@ -236,7 +236,10 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 }
             }
             } else {
-                lastNote = "This phone has no usable text-to-speech engine."
+                // No engine at all: say what to do about it, and tell the caller so the reply is
+                // not left silent with no explanation.
+                lastNote = "مفيش محرك صوت شغال على الموبايل. ثبّت محرك نص لكلام من إعدادات أندرويد " +
+                    "(Settings ← Accessibility ← Text-to-speech) واختاره هناك."
                 while (pendingSystem.isNotEmpty()) {
                     pendingSystem.removeFirst().second?.invoke(false)
                 }
@@ -266,7 +269,16 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         }
         utteranceCallback = onDone
         applyLanguageFor(text)
-        engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
+        val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
+        if (queued == TextToSpeech.ERROR) {
+            // The engine he picked may have been replaced or switched off since it was created.
+            // Rebuild it once rather than keeping a dead one.
+            runCatching { engine.shutdown() }
+            system = null
+            systemReady = false
+            lastNote = "محرك الصوت اتغيّر، فبجرّب من جديد."
+            speakWithPhone(text, onDone)
+        }
     }
 
     /**
@@ -286,6 +298,8 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             val result = engine.setLanguage(locale)
             if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) return
         }
+        lastNote = "المحرك اللي مختاره مش بيعرف ينطق اللغة دي. اختار محرك تاني من إعدادات الصوت " +
+            "في أندرويد، أو نزّل بيانات اللغة للمحرك الحالي."
     }
 
     private companion object {
