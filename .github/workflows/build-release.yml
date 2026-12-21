@@ -51,18 +51,32 @@ jobs:
         env:
           KS_PASS: ${{ secrets.SOULMIND_KEYSTORE_PASSWORD }}
         run: |
+          # The installer on Ahmed's phone refused the normal release file, so the release is
+          # built the way the lean test build that installed was: one ABI, native libraries
+          # compressed and extracted at install, and a JAR (v1) signature added on top of v2.
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
+            -PsmxAbis=arm64-v8a \
+            -PsmxLegacyPackaging=true \
             -Pandroid.injected.signing.store.file="$PWD/.signing/soulmind.jks" \
             -Pandroid.injected.signing.store.password="$KS_PASS" \
             -Pandroid.injected.signing.key.alias=soulmind \
             -Pandroid.injected.signing.key.password="$KS_PASS"
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" sign \
+            --ks .signing/soulmind.jks --ks-pass "pass:$KS_PASS" \
+            --ks-key-alias soulmind --key-pass "pass:$KS_PASS" \
+            --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled false \
+            --out app/build/outputs/apk/release/app-release-v1v2.apk \
+            app/build/outputs/apk/release/app-release.apk
+          mv app/build/outputs/apk/release/app-release-v1v2.apk app/build/outputs/apk/release/app-release.apk
 
       - name: Verify the APK is signed with the SoulMind key
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
           APK=app/build/outputs/apk/release/app-release.apk
-          "$BT/apksigner" verify --print-certs "$APK" | tee certs.txt
+          "$BT/apksigner" verify --min-sdk-version 21 --print-certs "$APK" | tee certs.txt
           grep -q "CN=SoulMind" certs.txt || { echo "APK is not signed with the SoulMind key"; exit 1; }
 
       - name: Check the APK carries the wireless pairing library
