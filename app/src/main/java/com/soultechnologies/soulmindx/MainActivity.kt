@@ -306,7 +306,7 @@ private fun SoulMindXRoot(
                             onNotify = notify,
                             onSpeak = { text ->
                                 container.speech.speak(text)
-                                notify("Speaking the reply")
+                                notify(t("Speaking the reply"))
                             },
                             onOpenLive = { liveOpen = true }
                         )
@@ -324,7 +324,7 @@ private fun SoulMindXRoot(
                             onNotify = notify,
                             onSpeak = { text ->
                                 container.speech.speak(text)
-                                notify("Speaking the reply")
+                                notify(t("Speaking the reply"))
                             },
                             onOpenLive = { liveOpen = true }
                         )
