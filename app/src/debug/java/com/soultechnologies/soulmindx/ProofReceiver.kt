@@ -486,7 +486,16 @@ class ProofReceiver : BroadcastReceiver() {
         val torch = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "شغل الكشاف")
             ?: return "FAIL the torch command was not understood"
         val torchResult = torch.run()
-        return "PASS open app -> $launched | missing app -> $missingResult | torch -> $torchResult"
+        // Arabic by name: "افتح الإعدادات" must resolve through the Arabic alias and launch.
+        val arabic = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "افتح الإعدادات")
+            ?: return "FAIL 'افتح الإعدادات' was not understood"
+        val arabicResult = arabic.run()
+        if (!arabicResult.contains("فتحت")) return "FAIL افتح الإعدادات said: $arabicResult"
+        // A name this emulator does not have must ask or hand over, never crash or go silent.
+        val facebook = com.soultechnologies.soulmindx.tools.DeviceFastPath.match(context, "افتح فيسبوك")
+        val facebookResult = facebook?.run() ?: "handed to the model"
+        return "PASS open app -> $launched | missing app -> $missingResult | torch -> $torchResult | " +
+            "arabic -> $arabicResult | افتح فيسبوك -> $facebookResult"
     }
 
     private fun localThinking(): String {
