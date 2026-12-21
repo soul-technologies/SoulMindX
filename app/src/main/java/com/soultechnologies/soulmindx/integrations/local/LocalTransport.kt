@@ -18,6 +18,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.buffer
 
 /**
  * The local model as a transport for SoulMindX's own chat engine.
@@ -198,7 +199,7 @@ class LocalTransport(private val context: Context) {
             }
             worker.cancel()
         }
-    }.flowOn(Dispatchers.IO)
+    }.buffer(capacity = 512).flowOn(Dispatchers.IO)
 }
 
 /** Where a picked model file actually lives on disk, copied once out of a content URI. */
