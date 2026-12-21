@@ -717,14 +717,25 @@ class ProofReceiver : BroadcastReceiver() {
         )
         if (!container.reminderScheduler.schedule(reminder)) return "FAIL the alarm was refused"
         var posted = false
+        var waitedSeconds = 0
         for (i in 1..25) {
             Thread.sleep(1_000)
+            waitedSeconds = i
             if (com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)) {
                 posted = true
                 break
             }
         }
-        if (!posted) return "FAIL the call notification never appeared after the alarm"
+        if (!posted) {
+            // Say which half failed: the notifier itself, or the alarm that should have called it.
+            com.soultechnologies.soulmindx.reminder.ReminderNotifier.show(context, reminder)
+            Thread.sleep(1_500)
+            val notifierWorks =
+                com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)
+            val exact = container.reminderScheduler.canScheduleExact()
+            return "FAIL the alarm did not post within ${waitedSeconds}s " +
+                "(exact_alarms=$exact, notifier_works_when_called_directly=$notifierWorks)"
+        }
 
         val manager = context.getSystemService(android.app.NotificationManager::class.java)
         val live = manager?.activeNotifications
