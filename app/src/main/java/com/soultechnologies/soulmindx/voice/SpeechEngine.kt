@@ -65,12 +65,52 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
     private var player: MediaPlayer? = null
 
     private var system: TextToSpeech? = null
+    /** Engines he chose by language, created on first use and kept per package. */
+    private val chosenEngines = mutableMapOf<String, TextToSpeech>()
+    private val chosenReady = mutableSetOf<String>()
+    private val pendingChosen = mutableMapOf<String, ArrayDeque<Pair<String, ((Boolean) -> Unit)?>>>()
     private var systemReady = false
     /** Requests made before the engine finished loading, in the order they were made. */
     private val pendingSystem = ArrayDeque<Pair<String, ((Boolean) -> Unit)?>>()
 
     /** Who to tell when the phone's own voice has actually finished speaking. */
     private var utteranceCallback: ((Boolean) -> Unit)? = null
+
+    /**
+     * Which installed engine speaks which language.
+     *
+     * One engine is rarely good at both: he has Marmalade, which is natural but has no Arabic,
+     * and Google's engine, which has Arabic but sounds plain in English. So the language of the
+     * text picks the engine, and an engine that turns out not to support that language is never
+     * used for it - the system default speaks instead, silently, because silence is the only
+     * outcome that is not allowed.
+     */
+    var engineForEnglish: String
+        get() = preferences.getString("engine_en", "") ?: ""
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("engine_en", value).apply()
+        }
+
+    var engineForArabic: String
+        get() = preferences.getString("engine_ar", "") ?: ""
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("engine_ar", value).apply()
+        }
+
+    /** Installed engines, for the settings rows. Empty when the system reports none. */
+    fun installedEngines(): List<Pair<String, String>> =
+        runCatching {
+            TextToSpeech.getEngines(context).map { info ->
+                val label = runCatching {
+                    context.packageManager.getApplicationLabel(
+                        context.packageManager.getApplicationInfo(info.name, 0)
+                    ).toString()
+                }.getOrDefault(info.name)
+                label to info.name
+            }
+        }.getOrDefault(emptyList())
 
     var voice: SpeechVoice
         get() = SpeechVoice.from(preferences.getString("voice", SpeechVoice.GEMINI.key))
@@ -265,6 +305,14 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 }
             })
         }
+        // The language of the text picks the engine he chose for that language, when it can
+        // actually speak it; otherwise the system default does, without a complaint.
+        val arabicText = text.any { it in '\u0600'..'\u06FF' }
+        val chosen = if (arabicText) engineForArabic else engineForEnglish
+        if (chosen.isNotBlank()) {
+            val locale = if (arabicText) java.util.Locale.forLanguageTag("ar-EG") else java.util.Locale.US
+            if (speakWithChosen(text, chosen, locale, if (arabicText) "soulmindx-voice-ar" else "soulmindx-voice-en", onDone)) return
+        }
         if (!systemReady) {
             pendingSystem.addLast(text to onDone)
             return
@@ -281,6 +329,53 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             lastNote = "محرك الصوت اتغيّر، فبجرّب من جديد."
             speakWithPhone(text, onDone)
         }
+    }
+
+    /**
+     * Speaks through the engine chosen for this language. Returns false when that engine cannot
+     * actually speak it, so the caller falls back to the system default instead of going silent.
+     */
+    private fun speakWithChosen(
+        text: String,
+        packageName: String,
+        locale: java.util.Locale,
+        utterance: String,
+        onDone: ((Boolean) -> Unit)?
+    ): Boolean {
+        val engine = chosenEngines[packageName] ?: runCatching {
+            TextToSpeech(context, { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    chosenReady.add(packageName)
+                    val queue = pendingChosen[packageName] ?: return@TextToSpeech
+                    while (queue.isNotEmpty()) {
+                        val (queued, callback) = queue.removeFirst()
+                        utteranceCallback = callback
+                        chosenEngines[packageName]?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, utterance)
+                    }
+                } else {
+                    chosenEngines.remove(packageName)
+                    chosenReady.remove(packageName)
+                    val queue = pendingChosen.remove(packageName) ?: return@TextToSpeech
+                    while (queue.isNotEmpty()) queue.removeFirst().second?.invoke(false)
+                }
+            }, packageName)
+        }.getOrNull()?.also { created -> created.setOnUtteranceProgressListener(progressListener()) }
+        if (engine == null) return false
+        chosenEngines[packageName] = engine
+        if (!chosenReady.contains(packageName)) {
+            pendingChosen.getOrPut(packageName) { ArrayDeque() }.addLast(text to onDone)
+            return true
+        }
+        if (engine.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) {
+            // Not a match after all: drop this engine for that language and let the default speak.
+            runCatching { engine.shutdown() }
+            chosenEngines.remove(packageName)
+            chosenReady.remove(packageName)
+            return false
+        }
+        engine.setLanguage(locale)
+        utteranceCallback = onDone
+        return engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utterance) != TextToSpeech.ERROR
     }
 
     /**
