@@ -407,6 +407,22 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         }
     }
 
+    /** The same completion reporting for whichever engine is speaking. */
+    private fun progressListener() = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String?) = Unit
+        override fun onDone(utteranceId: String?) {
+            val callback = utteranceCallback
+            utteranceCallback = null
+            callback?.invoke(true)
+        }
+
+        override fun onError(utteranceId: String?) {
+            val callback = utteranceCallback
+            utteranceCallback = null
+            callback?.invoke(false)
+        }
+    }
+
     private companion object {
         const val MODEL = "gemini-3.8-flash-tts"
     }
