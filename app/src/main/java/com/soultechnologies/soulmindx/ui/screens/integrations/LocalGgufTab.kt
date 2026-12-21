@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soultechnologies.soulmindx.integrations.local.LocalGgufModel
 import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 @Composable
 fun LocalGgufTab(viewModel: IntegrationsViewModel) {
@@ -90,6 +91,17 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         "Import a .gguf file to read its real header: architecture, quantization, context length, tensor count, RAM fit and SHA-256. Tap Run on this phone to make it the engine that answers: llama.cpp runs it here, with no server and no key. A model that does not fit this phone is refused before it loads. The command below is only for running it on a computer instead.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = t(
+                            "Which models can call tools: Qwen2.5-1.5B-Instruct (Q4_K_M) does. " +
+                                "Qwen3 reasoning models such as qwen3-1.7b usually answer in words " +
+                                "instead of calling a tool, so pick a Qwen2.5-Instruct file when the " +
+                                "app has to act."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.testTag("tool_capable_models_note")
                     )
                     Spacer(Modifier.height(4.dp))
                     Button(
