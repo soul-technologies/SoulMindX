@@ -73,7 +73,7 @@ import android.content.Intent
 @Composable
 fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val context = LocalContext.current
-    val controller = remember { LiveCallController(container) }
+    val controller = remember { LiveCallController(container, context) }
     val state by controller.state.collectAsStateWithLifecycle()
     val detail by controller.detail.collectAsStateWithLifecycle()
     val heard by controller.heard.collectAsStateWithLifecycle()
@@ -272,28 +272,30 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     onClick = { controller.retry() },
                     modifier = Modifier.testTag("live_retry")
                 ) { Text("جرّب تاني") }
-                Spacer(Modifier.height(10.dp))
-                // A call screen he cannot talk to is a dead end. Typing keeps the call working.
-                var typed by remember { mutableStateOf("") }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = typed,
-                        onValueChange = { typed = it },
-                        modifier = Modifier.weight(1f).testTag("live_typed"),
-                        placeholder = { Text("اكتب رسالتك هنا بدل ما تتكلم") },
-                        maxLines = 3
-                    )
-                    Button(
-                        onClick = {
-                            controller.sendTyped(typed)
-                            typed = ""
-                        },
-                        modifier = Modifier.testTag("live_typed_send")
-                    ) { Text("ابعت") }
-                }
+            }
+
+            // Always available, not only after a failure: on a phone whose speech service will
+            // not listen, a call screen he cannot type into is a dead end.
+            Spacer(Modifier.height(10.dp))
+            var typed by remember { mutableStateOf("") }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedTextField(
+                    value = typed,
+                    onValueChange = { typed = it },
+                    modifier = Modifier.weight(1f).testTag("live_typed"),
+                    placeholder = { Text("اكتب رسالتك هنا بدل ما تتكلم") },
+                    maxLines = 3
+                )
+                Button(
+                    onClick = {
+                        controller.sendTyped(typed)
+                        typed = ""
+                    },
+                    modifier = Modifier.testTag("live_typed_send")
+                ) { Text("ابعت") }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -424,7 +426,11 @@ private fun NoticeCard(title: String, body: String) {
  * Holds the socket and the audio, and pushes every change onto flows the screen watches, so a
  * callback on the network thread never touches Compose state directly.
  */
-class LiveCallController(private val container: AppContainer) : LiveSession.Listener {
+class LiveCallController(
+    private val container: AppContainer,
+    /** The Activity the call screen lives in: the recogniser needs an Activity context. */
+    private val activityContext: android.content.Context
+) : LiveSession.Listener {
 
     val state = MutableStateFlow(LiveSession.State.CONNECTING)
     val detail = MutableStateFlow("")
@@ -478,7 +484,11 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         detail.value = "المسار البديل: تعرف على الكلام + الصوت المختار"
         said.value = ""
         val layer = VoiceFallback(
-            context = container.context,
+            // The Activity's context, not the application's: a recogniser created with the
+            // application context binds the service and then answers every start with
+            // ERROR_CLIENT, which is exactly the failure he hit while Google's own voice input
+            // works on the same phone.
+            context = activityContext,
             container = container,
             offlineOnly = offlineOnly,
             onHeard = { text -> heard.value = text },
