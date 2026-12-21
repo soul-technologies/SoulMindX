@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -48,7 +49,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -84,6 +90,24 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val mode by controller.mode.collectAsStateWithLifecycle()
     val stopped by controller.stopped.collectAsStateWithLifecycle()
     val activity = context as? android.app.Activity
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Listening must own the focused window: the screen drops the keyboard and the caret the
+    // moment the recogniser starts, before the service is asked to listen.
+    controller.beforeListen = {
+        runCatching { focusManager.clearFocus() }
+        runCatching { keyboard?.hide() }
+    }
+    // Android's own voice input, for a phone whose in-app recogniser refuses to listen.
+    val systemVoice = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val text = result.data
+            ?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            ?.firstOrNull()
+            .orEmpty()
+        if (text.isNotBlank()) controller.sendTyped(text)
+    }
     var permanentDenial by remember { mutableStateOf(false) }
     val hasKey = remember { container.keyVault.getApiKey(ProviderKind.GEMINI).isNotBlank() }
 
@@ -125,6 +149,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
                 .padding(horizontal = 18.dp, vertical = 16.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -183,6 +208,59 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     label = { Text("أوفلاين") },
                     modifier = Modifier.testTag("live_mode_offline")
                 )
+            }
+            // The typing field sits above every notice, not below them: on a phone whose speech
+            // service refuses, a field he has to scroll to find is a dead end, and he went
+            // looking for the keyboard and could not find it.
+            Spacer(Modifier.height(10.dp))
+            var typed by remember { mutableStateOf("") }
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("اكتب بدل ما تتكلم", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = typed,
+                            onValueChange = { typed = it },
+                            modifier = Modifier.weight(1f).testTag("live_typed"),
+                            placeholder = { Text("رسالتك هنا") },
+                            maxLines = 3,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                            keyboardActions = KeyboardActions(
+                                onSend = {
+                                    controller.sendTyped(typed)
+                                    typed = ""
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                }
+                            )
+                        )
+                        Button(
+                            onClick = {
+                                controller.sendTyped(typed)
+                                typed = ""
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                            },
+                            modifier = Modifier.testTag("live_typed_send")
+                        ) { Text("ابعت") }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { systemVoice.launch(VoiceFallback.systemVoiceIntent()) }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("live_system_voice")
+                    ) { Text("اتكلم بإدخال الصوت في أندرويد") }
+                }
             }
             Spacer(Modifier.height(10.dp))
             if (android.os.Build.VERSION.SDK_INT < 31 && mode != "offline") {
@@ -275,30 +353,6 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     onClick = { controller.retry() },
                     modifier = Modifier.testTag("live_retry")
                 ) { Text("جرّب تاني") }
-            }
-
-            // Always available, not only after a failure: on a phone whose speech service will
-            // not listen, a call screen he cannot type into is a dead end.
-            Spacer(Modifier.height(10.dp))
-            var typed by remember { mutableStateOf("") }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedTextField(
-                    value = typed,
-                    onValueChange = { typed = it },
-                    modifier = Modifier.weight(1f).testTag("live_typed"),
-                    placeholder = { Text("اكتب رسالتك هنا بدل ما تتكلم") },
-                    maxLines = 3
-                )
-                Button(
-                    onClick = {
-                        controller.sendTyped(typed)
-                        typed = ""
-                    },
-                    modifier = Modifier.testTag("live_typed_send")
-                ) { Text("ابعت") }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -445,6 +499,8 @@ class LiveCallController(
     val mode = MutableStateFlow("live")
     /** Why listening stopped for good, so the screen can say it and offer a retry. */
     val stopped = MutableStateFlow("")
+    /** The screen sets this: drop the keyboard and the caret before the microphone opens. */
+    var beforeListen: (() -> Unit)? = null
 
     private val main = Handler(Looper.getMainLooper())
     private var session: LiveSession? = null
@@ -502,7 +558,8 @@ class LiveCallController(
                 stopped.value = reason
                 state.value = LiveSession.State.FAILED
                 detail.value = reason
-            }
+            },
+            onBeforeListen = { beforeListen?.invoke() }
         )
         fallback = layer
         layer.start()
