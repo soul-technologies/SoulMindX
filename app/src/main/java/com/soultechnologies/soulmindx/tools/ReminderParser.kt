@@ -51,7 +51,7 @@ object ReminderParser {
         "عشر" to 10.0
     )
 
-    private val LEAD_INS = listOf("إن", "ان", "على", "انى", "أن", "بأن", "انّ")
+    private val LEAD_INS = listOf("إن", "ان", "على", "انى", "أن", "بأن", "بان", "بإن", "انّ")
 
     /** Arabic-Indic digits to ASCII, so "١٠" and "10" are the same number. */
     fun normalizeDigits(input: String): String = input.map { DIGITS[it] ?: it }.joinToString("")
