@@ -73,7 +73,9 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         setActive: Boolean
     ) {
         viewModelScope.launch {
-            keyVault.setApiKey(kind, apiKey)
+            // The key field starts blank and masked, so an empty field means "leave it alone",
+            // not "delete my key".
+            if (apiKey.isNotBlank()) keyVault.setApiKey(kind, apiKey)
             keyVault.setBaseUrlOverride(kind, baseUrl)
             keyVault.setModelOverride(kind, model)
             if (setActive) {
