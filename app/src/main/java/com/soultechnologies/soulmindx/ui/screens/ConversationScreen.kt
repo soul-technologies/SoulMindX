@@ -377,6 +377,22 @@ fun ConversationScreen(
         }
 
         // Composer
+        val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
+        if (suggestions.isNotEmpty()) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(suggestions, key = { it }) { name ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { viewModel.pickSuggestion(name) },
+                        label = { Text(name, maxLines = 1) },
+                        modifier = Modifier.testTag("suggestion_chip")
+                    )
+                }
+            }
+        }
         Surface(
             tonalElevation = 3.dp,
             color = MaterialTheme.colorScheme.surface,
