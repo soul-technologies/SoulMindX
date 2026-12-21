@@ -55,5 +55,7 @@ jobs:
             LINE=$(grep -m1 -E 'FAILURE|error:|Unresolved|What went wrong' compile.log | cut -c1-130)
           fi
           if [ -z "$LINE" ]; then LINE="compile failed, see the job log"; fi
+          # An annotation is readable through the public check-run API, unlike the job log.
+          echo "::error title=Kotlin compile error::$LINE"
           gh api -X POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state=failure -f context=compile-error -f description="$LINE" || true
