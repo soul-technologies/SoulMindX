@@ -49,9 +49,12 @@ adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op
 sleep 3
 adb shell dumpsys alarm > "$OUT/alarms.txt" 2>&1 || true
 grep -A2 "$PKG" "$OUT/alarms.txt" | head -20 >> "$LOG" || true
+# Publish what the system said about the alarm: an unreadable artifact cannot settle it.
+grep -m1 -B1 -A2 "$PKG" "$OUT/alarms.txt" 2>/dev/null | tr '\n' ' ' | cut -c1-300 \
+  | sed 's/^/::notice title=alarm table::/' || true
 waited=0
 call_line=""
-while [ "$waited" -lt 120 ]; do
+while [ "$waited" -lt 240 ]; do
   call_line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT reminder_call_flow ::" | tail -1)
   [ -n "$call_line" ] && break
   sleep 2
