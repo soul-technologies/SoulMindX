@@ -56,8 +56,24 @@ class VoiceFallback(
     private var listening = false
     private var job: Job? = null
     private var retries = 0
-    /** 0 = Arabic, 1 = the phone's language, 2 = no language at all. */
+    /** 0 = the language he chose, 1 = the phone's language, 2 = no language at all. */
     private var languageAttempt = 0
+
+    /**
+     * The tag the recogniser is asked for: his choice from Settings or the call screen, and the
+     * app's own language until he makes one. It is passed as the standard EXTRA_LANGUAGE, so any
+     * recognition service - Marmalade STT included - reads it.
+     */
+    private fun requestedLanguageTag(): String {
+        val settings = container.settings.settings.value
+        val chosen = runCatching {
+            com.soultechnologies.soulmindx.core.AppLanguage.valueOf(settings.recognitionLanguage)
+        }.getOrNull() ?: settings.language
+        return when (chosen) {
+            com.soultechnologies.soulmindx.core.AppLanguage.ARABIC -> "ar-EG"
+            else -> "en-US"
+        }
+    }
     private var focusWaits = 0
     /** The last error code the service gave, and the language we asked it for: both go in the
      * one diagnostic line, so a refusal can be identified instead of guessed at. */
@@ -104,6 +120,11 @@ class VoiceFallback(
             }
         )
         listen()
+    }
+
+    /** He switched the listening language on the call screen: the next listen uses it. */
+    fun reloadLanguage() {
+        languageAttempt = 0
     }
 
     /** His tap on "try again" after the recogniser gave up. */
@@ -162,9 +183,9 @@ class VoiceFallback(
             languageAttempt.let { attempt ->
                 when (attempt) {
                     0 -> {
-                        languageAsked = "ar-EG"
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
-                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
+                        languageAsked = requestedLanguageTag()
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageAsked)
+                        putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageAsked)
                     }
                     1 -> {
                         languageAsked = java.util.Locale.getDefault().toLanguageTag()
@@ -271,6 +292,7 @@ class VoiceFallback(
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
+            noteScriptMismatch(text)
             if (text.isBlank()) {
                 listen()
             } else {
@@ -343,6 +365,10 @@ class VoiceFallback(
     private fun answer(text: String) {
         listening = false
         onState("بفكر…")
+        // A local model can take several seconds per sentence, and a silent line feels broken.
+        // One short word in his chosen voice covers the wait; it never touches the listening loop
+        // and it is cut the moment the real reply starts speaking.
+        main.postDelayed(filler, FILLER_DELAY_MS)
         history += AiPromptMessage(MessageRole.USER, text)
         val settings = container.settings.settings.value
         val provider = settings.activeProviderKind
@@ -351,8 +377,11 @@ class VoiceFallback(
             baseUrl = settings.customBaseUrl,
             model = settings.activeModel,
             apiKey = container.keyVault.getApiKey(provider),
+            // The answer follows the language he actually spoke: the recogniser decides that, and
+            // a fixed rule here made an English question come back in Arabic.
             systemPrompt = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. " +
-                "رد بالعامية المصرية وبجمل قصيرة، لأن الرد بيتقرا بصوت مسموع.",
+                "رد بلغة رسالة المستخدم زي ما هي، ومتترجمش ردك. " +
+                "خلي الرد جملة أو جملتين قصيرتين، لأن الرد بيتقرا بصوت مسموع في مكالمة.",
             messages = history.takeLast(20)
         )
         job = scope.launch {
@@ -368,7 +397,7 @@ class VoiceFallback(
                     else -> Unit
                 }
             }
-            val reply = builder.toString().trim()
+            main.removeCallbacks(filler)
             if (reply.isBlank()) {
                 onError(failure ?: "مفيش رد من الموديل")
                 resumeListening()
@@ -382,6 +411,32 @@ class VoiceFallback(
                     resumeListening()
                 }
             }
+        }
+    }
+
+    /**
+     * Says one line when the recognised text is not in the script of the language asked for: the
+     * service transcribed him into the other language, and answering that would be nonsense. The
+     * answer still follows what he said, so the line explains rather than blocks.
+     */
+    private fun noteScriptMismatch(text: String) {
+        if (text.isBlank()) return
+        val asked = languageAsked
+        val arabicLetters = text.count { it in '\u0600'..'\u06FF' }
+        val latinLetters = text.count { it in 'a'..'z' || it in 'A'..'Z' }
+        when {
+            asked.startsWith("ar") && arabicLetters == 0 && latinLetters > 0 ->
+                onState("التعرف سمعك إنجليزي وأنت مختار عربي، بدّل اللغة من فوق لو ده مش اللي قلته")
+            asked.startsWith("en") && latinLetters == 0 && arabicLetters > 0 ->
+                onState("التعرف سمعك عربي وأنت مختار إنجليزي، بدّل اللغة من فوق لو ده مش اللي قلته")
+        }
+    }
+
+    /** The one-word cover for a slow local model: spoken once, never chained, never resumable. */
+    private val filler = Runnable {
+        if (!stopped) {
+            onState("بفكر… ثانية واحدة")
+            runCatching { container.speech.speak("ثانية واحدة") }
         }
     }
 
@@ -446,6 +501,8 @@ class VoiceFallback(
 
     companion object {
         const val MAX_RETRIES = 2
+        /** How long the model gets before a short spoken filler covers the wait. */
+        const val FILLER_DELAY_MS = 1400L
 
         /**
          * Android's own voice input, as a last resort: a phone whose in-app recogniser refuses
