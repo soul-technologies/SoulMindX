@@ -84,6 +84,7 @@
             android:name=".reminder.ReminderCallActivity"
             android:exported="false"
             android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize"
             android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:taskAffinity=""
