@@ -168,13 +168,27 @@ private fun SoulMindXRoot(
     // flow has not caught up, and deciding from the stale value left a locked app open.
     val lifecycleOwner = LocalLifecycleOwner.current
     val lockScope = rememberCoroutineScope()
+    // True while Android's own credential prompt is on screen. Its return is an unlock, not a
+    // fresh start, so it must not arm the gate again.
+    var unlocking by remember { mutableStateOf(false) }
+    val credentialResult by com.soultechnologies.soulmindx.security.UnlockBus.result
+        .collectAsStateWithLifecycle()
+    LaunchedEffect(credentialResult) {
+        if (credentialResult == true) {
+            unlocked = true
+            unlocking = false
+        }
+    }
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
+            // Arm on the way out AND on the way in. The lock can be switched on while the app is
+            // already in the background - a setting, an automation, the proof run - and then the
+            // only moment that matters is the return to the foreground.
+            if ((event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_START) && !unlocking) {
                 lockScope.launch {
                     if (container.settings.current().appLockEnabled) {
                         unlocked = false
-                    } else {
+                    } else if (event == Lifecycle.Event.ON_STOP) {
                         // One more read shortly after: the write may still have been in flight.
                         kotlinx.coroutines.delay(400)
                         if (container.settings.current().appLockEnabled) unlocked = false
@@ -233,7 +247,10 @@ private fun SoulMindXRoot(
         return
     }
     if (!unlocked) {
-        AppLockScreen(onUnlocked = { unlocked = true })
+        AppLockScreen(
+            onUnlocked = { unlocked = true },
+            onPromptOpened = { unlocking = true }
+        )
         return
     }
     val codeVm: ConversationViewModel = viewModel(
