@@ -303,8 +303,12 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         // Only the phone engine can be missing a language. Gemini speaks the language or it does
         // not, and a fallback that ran while Gemini was selected must not blame the phone engine.
         if (voice == SpeechVoice.PHONE) {
-            lastNote = "محرك الصوت اللي على الموبايل مش بيعرف ينطق اللغة دي. تقدر تختار محرك تاني " +
-                "أو تنزّل بيانات اللغة من إعدادات الصوت في أندرويد."
+            // Name the engine and the language, so one line says which of the two to change.
+            val engineName = runCatching { engine.defaultEngine }.getOrNull()
+                ?.substringAfterLast('.')?.takeIf { it.isNotBlank() } ?: "محرك الموبايل"
+            val language = if (arabic) "العربي" else "الإنجليزي"
+            lastNote = "$engineName مش بيعرف ينطق $language. اختار محرك تاني من إعدادات الصوت " +
+                "في أندرويد، أو استخدم صوت Gemini من هنا."
         }
     }
 
