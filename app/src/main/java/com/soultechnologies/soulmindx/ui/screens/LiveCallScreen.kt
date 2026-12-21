@@ -58,6 +58,7 @@ import com.soultechnologies.soulmindx.voice.LiveAudio
 import com.soultechnologies.soulmindx.voice.LiveSession
 import com.soultechnologies.soulmindx.voice.VoiceFallback
 import kotlinx.coroutines.flow.MutableStateFlow
+import android.content.Intent
 
 /**
  * The live call: he talks, the model answers in his chosen voice, and everything about the call
@@ -80,6 +81,9 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val muted by controller.muted.collectAsStateWithLifecycle()
     val seconds by controller.seconds.collectAsStateWithLifecycle()
     val mode by controller.mode.collectAsStateWithLifecycle()
+    val stopped by controller.stopped.collectAsStateWithLifecycle()
+    val activity = context as? android.app.Activity
+    var permanentDenial by remember { mutableStateOf(false) }
     val hasKey = remember { container.keyVault.getApiKey(ProviderKind.GEMINI).isNotBlank() }
 
     var permissionGranted by remember {
@@ -92,7 +96,19 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         permissionGranted = granted
-        if (granted) controller.start()
+        if (granted) {
+            permanentDenial = false
+            controller.start()
+        } else {
+            // No rationale left means Android will not show the dialog again: the only way
+            // forward is the app's settings page, so the screen offers exactly that.
+            permanentDenial = activity?.let {
+                !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(
+                    it,
+                    Manifest.permission.RECORD_AUDIO
+                )
+            } ?: false
+        }
     }
 
     LaunchedEffect(hasKey, permissionGranted, mode) {
@@ -202,12 +218,42 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
             } else if (!permissionGranted) {
                 NoticeCard(
                     title = "محتاج إذن الميكروفون",
-                    body = "من غير إذن الميكروفون مفيش صوت داخل. لما تسمح، المكالمة هتبدأ لوحدها."
+                    body = if (permanentDenial) {
+                        "الإذن مرفوض نهائي، فأندرويد مش هيسأل تاني. افتح إعدادات التطبيق واسمح " +
+                            "بالميكروفون من هناك، وبعدها ارجع واضغط جرّب تاني."
+                    } else {
+                        "من غير إذن الميكروفون مفيش صوت داخل. لما تسمح، المكالمة هتبدأ لوحدها."
+                    }
                 )
                 Spacer(Modifier.height(8.dp))
-                Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                    Text("اسمح بالميكروفون")
+                if (permanentDenial) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.fromParts("package", context.packageName, null)
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("live_open_settings")
+                    ) { Text("افتح إعدادات التطبيق") }
+                } else {
+                    Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
+                        Text("اسمح بالميكروفون")
+                    }
                 }
+            }
+            if (stopped.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                NoticeCard(title = "السماع واقف", body = stopped)
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = { controller.retry() },
+                    modifier = Modifier.testTag("live_retry")
+                ) { Text("جرّب تاني") }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -348,24 +394,41 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     val muted = MutableStateFlow(false)
     val seconds = MutableStateFlow(0)
     val mode = MutableStateFlow("live")
+    /** Why listening stopped for good, so the screen can say it and offer a retry. */
+    val stopped = MutableStateFlow("")
 
     private val main = Handler(Looper.getMainLooper())
     private var session: LiveSession? = null
     private var audio: LiveAudio? = null
     private var fallback: VoiceFallback? = null
     private var started = false
+    private var captureStarted = false
     private var ticker: Thread? = null
 
     @Volatile
     private var running = false
 
     /** Switch to the recogniser plus phone voice path, which needs no live socket. */
+    /** His tap after the recogniser or the socket gave up. */
+    fun retry() {
+        stopped.value = ""
+        if (mode.value == "live") {
+            started = false
+            start()
+        } else {
+            state.value = LiveSession.State.READY
+            detail.value = "بحاول أسمع تاني…"
+            fallback?.retry()
+        }
+    }
+
     fun useFallback(offlineOnly: Boolean = false) {
         runCatching { session?.close() }
         session = null
         runCatching { audio?.stop() }
         audio = null
         mode.value = if (offlineOnly) "offline" else "fallback"
+        stopped.value = ""
         state.value = LiveSession.State.READY
         detail.value = "المسار البديل: تعرف على الكلام + الصوت المختار"
         said.value = ""
@@ -376,7 +439,12 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
             onHeard = { text -> heard.value = text },
             onReply = { text -> said.value = text },
             onState = { text -> detail.value = text },
-            onError = { text -> detail.value = text }
+            onError = { text -> detail.value = text },
+            onStopped = { reason ->
+                stopped.value = reason
+                state.value = LiveSession.State.FAILED
+                detail.value = reason
+            }
         )
         fallback = layer
         layer.start()
@@ -411,11 +479,9 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         if (!audioLayer.startPlayback()) {
             detail.value = "السماعة مش متاحة، الرد مش هيبان مسموع"
         }
-        if (!audioLayer.startCapture()) {
-            state.value = LiveSession.State.FAILED
-            detail.value = "الميكروفون مش متاح"
-            return
-        }
+        // Capture opens when Google has accepted the session, not before: audio sent into a
+        // socket that is not ready is dropped, and the first words of the call went missing.
+        captureStarted = false
         val live = LiveSession(
             apiKey = key,
             voiceName = "Aoede",
@@ -461,6 +527,17 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
         main.post {
             this.state.value = state
             this.detail.value = detail
+            if (state == LiveSession.State.READY && !captureStarted) {
+                captureStarted = true
+                val layer = audio
+                if (layer != null && !layer.startCapture()) {
+                    this.state.value = LiveSession.State.FAILED
+                    this.detail.value =
+                        "الميكروفون مش راضي يفتح. اقفل أي تطبيق تاني بيستخدمه، واتأكد إن إذن " +
+                            "الميكروفون ممنوح، وجرّب تاني."
+                    stopped.value = this.detail.value
+                }
+            }
         }
     }
 
