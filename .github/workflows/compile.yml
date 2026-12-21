@@ -1,1 +1,35 @@
+name: Compile check
 
+# The release workflow only runs when someone asks for it, so an empty or broken file could
+# sit on main unnoticed - which is exactly how a 1-byte DeviceFastPath.kt got committed and
+# broke the tree. This compiles main on every push and pull request.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Gradle (caching)
+        uses: gradle/actions/setup-gradle@v6
+      - name: Install pinned NDK
+        run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
+      - name: Refuse an empty Kotlin file
+        run: |
+          found=$(find app/src -name '*.kt' -size -2c -print)
+          if [ -n "$found" ]; then
+            echo "These Kotlin files are empty:"; echo "$found"; exit 1
+          fi
+      - name: Compile main and the proof receiver
+        run: ./gradlew :app:compileDebugKotlin :app:compileReleaseKotlin --no-daemon --stacktrace
