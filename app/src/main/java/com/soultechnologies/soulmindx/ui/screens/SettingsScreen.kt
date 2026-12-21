@@ -173,7 +173,7 @@ private fun ProvidersSettingsTab(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(kind.displayName, style = MaterialTheme.typography.titleMedium)
+                            Text(t(kind.displayName), style = MaterialTheme.typography.titleMedium)
                             Text(
                                 text = when {
                                     kind == ProviderKind.ON_DEVICE && isActive ->
@@ -249,7 +249,7 @@ private fun ProvidersSettingsTab(
                         .heightIn(max = 620.dp)
                 ) {
                     Column(modifier = Modifier.padding(20.dp)) {
-                        Text(kind.displayName, style = MaterialTheme.typography.titleLarge)
+                        Text(t(kind.displayName), style = MaterialTheme.typography.titleLarge)
                         Spacer(Modifier.height(12.dp))
                         Column(
                             modifier = Modifier
@@ -447,7 +447,14 @@ private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                 Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(agent.name, style = MaterialTheme.typography.titleMedium)
+                        Text(t(agent.name), style = MaterialTheme.typography.titleMedium)
+                        if (t(agent.name) != agent.name) {
+                            Text(
+                                agent.name,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         Text(
                             "${agent.tone}${if (agent.isBuiltIn) " • Built-in" else ""}",
                             style = MaterialTheme.typography.labelSmall,
