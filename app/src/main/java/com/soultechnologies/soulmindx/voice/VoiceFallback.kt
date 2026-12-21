@@ -57,7 +57,20 @@ class VoiceFallback(
 
     fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onError("الموبايل ده مفيهوش خدمة تعرف على الكلام، فمفيش مسار بديل.")
+            val message = "الموبايل ده مفيهوش خدمة تعرف على الكلام متسطبة، فمش هينفع يسمعك في المسار ده."
+            onError(message)
+            onStopped(message)
+            return
+        }
+        // Offline recognition needs a language pack that this phone may not have. Saying so
+        // beats listening into a void and calling the silence an error code.
+        if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31 &&
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+        ) {
+            val message = "التعرف على الكلام أوفلاين مش متاح على الموبايل ده: مفيش باك عربي متحمّل " +
+                "لخدمة الكلام. جرّب مسار صوت الموبايل بالنت، أو المكالمة المباشرة."
+            onError(message)
+            onStopped(message)
             return
         }
         listening = true
@@ -76,15 +89,6 @@ class VoiceFallback(
                 "$where · ${settings.activeModel}"
             }
         )
-        if (recognizer == null) {
-            recognizer = if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31) {
-                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
-                    .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
-            } else {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            }
-        }
-        recognizer?.setRecognitionListener(listener)
         listen()
     }
 
@@ -106,6 +110,7 @@ class VoiceFallback(
 
     private fun listen() {
         if (!listening) return
+        ensureRecognizer()
         onState("بسمع… اتكلم")
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -226,15 +231,16 @@ class VoiceFallback(
         }
     }
 
-    /** Two tries, then stop and say why. A silent five-time retry looks like the app is deaf. */
+    /** Two tries with a growing wait, then stop and say why. A tight loop is what made it spin. */
     private fun retryOrStop(reason: String) {
         retries++
         if (retries > MAX_RETRIES) {
             stopWith(reason + " وقفت المحاولة بعد $MAX_RETRIES مرات.")
             return
         }
-        onState(reason + " بحاول تاني ($retries/$MAX_RETRIES)")
-        relisten(1200)
+        val wait = 1000L shl (retries - 1)
+        onState(reason + " بحاول تاني بعد ${wait / 1000} ثانية ($retries/$MAX_RETRIES)")
+        relisten(wait)
     }
 
     private fun stopWith(reason: String) {
@@ -244,8 +250,24 @@ class VoiceFallback(
         onStopped(reason)
     }
 
+    /** One recogniser at a time: the on-device one where the offline path asked for it. */
+    private fun ensureRecognizer() {
+        if (recognizer != null) return
+        recognizer = if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+                .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(context)
+        }
+        recognizer?.setRecognitionListener(listener)
+    }
+
     private fun relisten(delayMs: Long) {
+        // A fresh instance each time: a recogniser whose service was torn down answers every
+        // later startListening with ERROR_CLIENT, which is exactly the loop he saw.
         runCatching { recognizer?.cancel() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
         main.postDelayed({ if (listening) listen() }, delayMs)
     }
 
