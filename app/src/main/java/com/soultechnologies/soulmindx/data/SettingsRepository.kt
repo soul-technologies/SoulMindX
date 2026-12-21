@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.io.IOException
+import com.soultechnologies.soulmindx.core.AppLanguage
 
 private val Context.soulMindXDataStore: DataStore<Preferences> by preferencesDataStore(
     name = AppBranding.SETTINGS_DATASTORE
@@ -56,6 +57,7 @@ class SettingsRepository(private val context: Context) {
         val STREAMING = booleanPreferencesKey("streaming")
         val APP_LOCK = booleanPreferencesKey("app_lock")
         val AUTO_APPROVE_TOOLS = stringSetPreferencesKey("auto_approve_tools")
+        val LANGUAGE = stringPreferencesKey("language")
     }
 
     private val stored: Flow<AppSettings> = context.soulMindXDataStore.data
@@ -91,7 +93,10 @@ class SettingsRepository(private val context: Context) {
                 memoryEnabledForChat = prefs[Keys.MEMORY_CHAT] ?: true,
                 memoryEnabledForCode = prefs[Keys.MEMORY_CODE] ?: true,
                 streamingEnabled = prefs[Keys.STREAMING] ?: true,
-                appLockEnabled = prefs[Keys.APP_LOCK] ?: false
+                appLockEnabled = prefs[Keys.APP_LOCK] ?: false,
+                language = runCatching {
+                    AppLanguage.valueOf(prefs[Keys.LANGUAGE] ?: AppLanguage.ENGLISH.name)
+                }.getOrDefault(AppLanguage.ENGLISH)
             )
         }
 
@@ -129,6 +134,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateMemoryCode(enabled: Boolean) = edit { it[Keys.MEMORY_CODE] = enabled }
     suspend fun updateStreaming(enabled: Boolean) = edit { it[Keys.STREAMING] = enabled }
     suspend fun updateAppLock(enabled: Boolean) = edit { it[Keys.APP_LOCK] = enabled }
+    suspend fun updateLanguage(language: AppLanguage) = edit { it[Keys.LANGUAGE] = language.name }
 
     suspend fun updateProvider(kind: ProviderKind, model: String, customBaseUrl: String) = edit {
         it[Keys.ACTIVE_PROVIDER] = kind.name
