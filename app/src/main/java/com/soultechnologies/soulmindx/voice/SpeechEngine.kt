@@ -228,16 +228,13 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         val engine = system ?: TextToSpeech(context) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 systemReady = true
-                val arabic = Locale.forLanguageTag("ar-EG")
-                val result = system?.setLanguage(arabic)
-                if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
-                    system?.setLanguage(Locale("ar"))
-                }
                 while (pendingSystem.isNotEmpty()) {
                     val (queued, callback) = pendingSystem.removeFirst()
                     utteranceCallback = callback
+                    applyLanguageFor(queued)
                     system?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
                 }
+            }
             } else {
                 lastNote = "This phone has no usable text-to-speech engine."
                 while (pendingSystem.isNotEmpty()) {
@@ -268,7 +265,27 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             return
         }
         utteranceCallback = onDone
+        applyLanguageFor(text)
         engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
+    }
+
+    /**
+     * The phone voice follows the language of the words it is about to say.
+     *
+     * It used to pin Egyptian Arabic, so an English reply was read by an Arabic voice - which is
+     * why every English voice he tried sounded wrong. Arabic text still gets ar-EG, then plain
+     * "ar" when the engine has no Egyptian data; anything else asks for English and falls back to
+     * the engine's own default.
+     */
+    private fun applyLanguageFor(text: String) {
+        val engine = system ?: return
+        val arabic = text.any { it in '\u0600'..'\u06FF' }
+        val wanted = if (arabic) listOf(Locale.forLanguageTag("ar-EG"), Locale("ar"))
+        else listOf(Locale.US, Locale.ENGLISH)
+        for (locale in wanted) {
+            val result = engine.setLanguage(locale)
+            if (result != TextToSpeech.LANG_MISSING_DATA && result != TextToSpeech.LANG_NOT_SUPPORTED) return
+        }
     }
 
     private companion object {
