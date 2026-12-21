@@ -127,7 +127,7 @@ fun SettingsScreen(
         }
 
         when (selectedTab) {
-            0 -> ProvidersSettingsTab(viewModel)
+            0 -> ProvidersSettingsTab(viewModel, initialProviderDialog)
             1 -> MemorySettingsTab(viewModel)
             2 -> AgentsSettingsTab(viewModel)
             3 -> AppearanceSettingsTab(viewModel)
@@ -139,7 +139,10 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
+private fun ProvidersSettingsTab(
+    viewModel: SettingsViewModel,
+    initialProviderDialog: ProviderKind? = null
+) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val configured by viewModel.configuredProviders.collectAsStateWithLifecycle()
     val testState by viewModel.testState.collectAsStateWithLifecycle()
