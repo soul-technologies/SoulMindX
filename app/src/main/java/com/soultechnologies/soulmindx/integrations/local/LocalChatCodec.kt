@@ -20,6 +20,8 @@ import java.util.UUID
 sealed interface LocalEvent {
     data class Text(val delta: String) : LocalEvent
     data class Thinking(val delta: String) : LocalEvent
+    /** "Loading model", "Loading model on CPU" - what the engine is doing before any token. */
+    data class Status(val stage: String) : LocalEvent
 }
 
 /** What a finished local turn produced. */
@@ -90,6 +92,7 @@ internal object LocalChatCodec {
 
     fun events(data: String): List<LocalEvent> = buildList {
         val event = runCatching { Json.parseToJsonElement(data).jsonObject }.getOrNull() ?: return@buildList
+        event["status"]?.jsonPrimitive?.content?.takeIf(String::isNotEmpty)?.let { add(LocalEvent.Status(it)) }
         event["text"]?.jsonPrimitive?.content?.takeIf(String::isNotEmpty)?.let { add(LocalEvent.Text(it)) }
         event["thinking"]?.jsonPrimitive?.content?.takeIf(String::isNotEmpty)?.let { add(LocalEvent.Thinking(it)) }
     }
