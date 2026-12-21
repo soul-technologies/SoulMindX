@@ -756,6 +756,31 @@ private fun VoiceCard() {
                 }
             }
         }
+        // Which engine speaks which language, because one engine rarely does both well.
+        Spacer(Modifier.height(10.dp))
+        Text("محرك الصوت لكل لغة", style = MaterialTheme.typography.titleSmall)
+        val engines = remember(speech) { speech?.installedEngines().orEmpty() }
+        listOf(
+            "العربي" to speech?.engineForArabic.orEmpty(),
+            "الإنجليزي" to speech?.engineForEnglish.orEmpty()
+        ).forEach { (language, current) ->
+            Text(
+                if (current.isBlank()) "$language: محرك الموبايل الافتراضي" else "$language: ${engines.firstOrNull { it.second == current }?.first ?: current}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = {
+                    if (language == "العربي") speech?.engineForArabic = "" else speech?.engineForEnglish = ""
+                }) { Text("الافتراضي") }
+                engines.forEach { (label, pkg) ->
+                    TextButton(onClick = {
+                        if (language == "العربي") speech?.engineForArabic = pkg else speech?.engineForEnglish = pkg
+                    }) { Text(label, maxLines = 1) }
+                }
+            }
+        }
+
         speech?.lastNote?.takeIf { it.isNotBlank() }?.let { note ->
             Text(
                 note,
