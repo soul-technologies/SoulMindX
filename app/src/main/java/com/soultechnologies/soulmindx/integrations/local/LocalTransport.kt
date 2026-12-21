@@ -167,8 +167,10 @@ class LocalTransport(private val context: Context) {
                     "LocalTransport",
                     "local turn: ${finish.outputTokens} tokens in " +
                         "${String.format(java.util.Locale.US, "%.1f", seconds)}s (" +
-                        "${String.format(java.util.Locale.US, "%.1f", finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s), " +
-                        "stop=${finish.stopReason}"
+                        "${String.format(java.util.Locale.US, "%.1f", finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s overall), " +
+                        "first token after ${String.format(java.util.Locale.US, "%.1f", lastRun?.firstTokenSeconds ?: 0.0)}s, " +
+                        "decode ${String.format(java.util.Locale.US, "%.1f", finish.outputTokens / (seconds - (lastRun?.firstTokenSeconds ?: 0.0)).coerceAtLeast(0.001))} tok/s, " +
+                        "prompt=${finish.inputTokens} tok, stop=${finish.stopReason}"
                 )
                 // What a tool-eligible turn actually produced: the tools it was given, whether
                 // anything parsed as a call, and the words it answered with instead.
