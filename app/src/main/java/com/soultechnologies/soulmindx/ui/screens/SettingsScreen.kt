@@ -779,6 +779,13 @@ private fun VoiceCard() {
                 },
                 modifier = Modifier.testTag("open_tts_settings")
             ) { Text("افتح إعدادات الصوت في أندرويد") }
+            TextButton(
+                onClick = {
+                    speech?.voice = SpeechVoice.GEMINI
+                    selected = SpeechVoice.GEMINI
+                },
+                modifier = Modifier.testTag("use_gemini_voice")
+            ) { Text("استخدم صوت Gemini") }
         }
     }
 }
