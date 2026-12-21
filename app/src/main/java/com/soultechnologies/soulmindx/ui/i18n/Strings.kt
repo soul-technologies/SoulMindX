@@ -181,4 +181,5 @@ private val Arabic: Map<String, String> = mapOf(
         "SoulMindX is locked" to "سول مايند مقفول",
         "Confirm it is you to open the app." to "أكد إنك انت عشان تفتح التطبيق.",
         "Live call" to "مكالمة مباشرة",
+        "This local model answered in words and called no tool. Small on-device models often cannot use tools; switch to Gemini to make the app act." to "الموديل المحلي ده رد بكلام من غير ما ينادي أداة. الموديلات الصغيرة على الموبايل غالبًا مش بتعرف تستخدم الأدوات؛ حوّل على Gemini لو محتاج التطبيق ينفّذ حاجة.",
 )
