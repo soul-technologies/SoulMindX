@@ -20,6 +20,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.buffer
 
+/** Whether a model file fits this phone's memory, and the sentence to show him. */
+data class ModelFit(val totalRamMb: Long, val fileMb: Long, val fits: Boolean, val note: String)
+
 /**
  * The local model as a transport for SoulMindX's own chat engine.
  *
@@ -43,7 +46,7 @@ class LocalTransport(private val context: Context) {
     /** What the engine is doing before it has a word to show: loading, processing, generating. */
     val status: kotlinx.coroutines.flow.StateFlow<String> = _status
 
-    fun stream(config: AiRequestConfig, threads: Int = LocalEngine.suggestedThreads()): Flow<AiStreamEvent> = callbackFlow {
+    fun stream(config: AiRequestConfig, threads: Int = suggestedThreads()): Flow<AiStreamEvent> = callbackFlow {
         val lib = native ?: run {
             trySend(AiStreamEvent.Failed("This build has no on-device inference library for this CPU."))
             close()
@@ -242,7 +245,35 @@ internal object ModelFiles {
         }.onFailure { AppLogger.warn("ModelFiles", "Could not copy the model into app storage", it) }.getOrNull()
     }
 
-    fun fit(context: Context, bytes: Long): ModelFit = LocalEngine(context).modelFit(bytes)
+    /**
+     * Whether this model fits this phone's RAM, with the number to show him. It lived in a second
+     * copy of the engine that nothing streamed through; this is the only place it is used.
+     */
+    fun fit(context: Context, bytes: Long): ModelFit {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val info = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        val totalMb = info.totalMem / (1024 * 1024)
+        val fileMb = bytes / (1024 * 1024)
+        // Weights plus roughly a quarter again for the KV cache and runtime buffers.
+        val needed = (fileMb * 1.25).toLong() + 128
+        val fits = needed < totalMb
+        return ModelFit(
+            totalRamMb = totalMb,
+            fileMb = fileMb,
+            fits = fits,
+            note = if (fits) {
+                "Needs about ${needed}MB of ${totalMb}MB."
+            } else {
+                "Too big for this phone: about ${needed}MB needed of ${totalMb}MB. A smaller quantisation or a smaller model will run."
+            },
+        )
+    }
+
+    companion object {
+        /** The threads to use: the small cores are usually slower than the big ones. */
+        fun suggestedThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 6)
+    }
 
     /** A tiny JSON payload the native side reads for the cache key. */
     fun cacheKey(model: String): ByteArray = buildJsonObject { put("model", model) }.toString().toByteArray()
