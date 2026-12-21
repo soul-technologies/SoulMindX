@@ -120,7 +120,7 @@ fun ConversationScreen(
 
     LaunchedEffect(messages.size, streamState.text.length) {
         if (messages.isNotEmpty() || streamState.isStreaming) {
-            val target = (messages.size + if (streamState.isStreaming) 1 else 0 - 1).coerceAtLeast(0)
+            val target = (messages.size - 1 + if (streamState.isStreaming) 1 else 0).coerceAtLeast(0)
             listState.animateScrollToItem(target)
         }
     }
