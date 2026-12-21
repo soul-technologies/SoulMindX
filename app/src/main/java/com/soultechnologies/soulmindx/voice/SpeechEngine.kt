@@ -99,18 +99,18 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             preferences.edit().putString("engine_ar", value).apply()
         }
 
-    /** Installed engines, for the settings rows. Empty when the system reports none. */
-    fun installedEngines(): List<Pair<String, String>> =
-        runCatching {
-            TextToSpeech.getEngines(context).map { info ->
-                val label = runCatching {
-                    context.packageManager.getApplicationLabel(
-                        context.packageManager.getApplicationInfo(info.name, 0)
-                    ).toString()
-                }.getOrDefault(info.name)
-                label to info.name
-            }
-        }.getOrDefault(emptyList())
+    /** Installed text-to-speech engines, as label to package, for the settings rows. */
+    fun installedEngines(): List<Pair<String, String>> = runCatching {
+        val pm = context.packageManager
+        val intent = android.content.Intent(TextToSpeech.Engine.INTENT_ACTION_TTS_SERVICE)
+        pm.queryIntentServices(intent, 0).mapNotNull { service ->
+            val pkg = service.serviceInfo?.packageName ?: return@mapNotNull null
+            val label = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+            }.getOrDefault(pkg)
+            label to pkg
+        }.distinctBy { it.second }
+    }.getOrDefault(emptyList())
 
     var voice: SpeechVoice
         get() = SpeechVoice.from(preferences.getString("voice", SpeechVoice.GEMINI.key))
