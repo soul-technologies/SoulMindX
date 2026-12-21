@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.util.UUID
+import kotlinx.coroutines.sync.withLock
 
 /** One action waiting for the user's tap, written so he can read it without a manual. */
 data class ApprovalRequest(
@@ -103,11 +104,6 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         approve()
     }
 
-    companion object {
-        /** Tools that always show the card, whatever he tapped before. */
-        val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "user_tool")
-    }
-
     private fun describe(spec: ToolSpec?, call: ToolCall): ApprovalRequest {
         val title = ARABIC_NAMES[call.name] ?: spec?.description?.take(60) ?: call.name
         val fields = parseArguments(call.argumentsJson)
@@ -164,6 +160,9 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
     }
 
     private companion object {
+        /** Tools that always show the card, whatever he tapped before. */
+        val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "user_tool")
+
         /** How each tool is named to him, in his own language. */
         val ARABIC_NAMES = mapOf(
             "list_files" to "عرض الملفات",
