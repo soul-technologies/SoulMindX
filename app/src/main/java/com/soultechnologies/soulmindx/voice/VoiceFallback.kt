@@ -41,7 +41,9 @@ class VoiceFallback(
     private val onHeard: (String) -> Unit,
     private val onReply: (String) -> Unit,
     private val onState: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onError: (String) -> Unit,
+    /** Called when listening has stopped for good: the reason, and the call needs his tap. */
+    private val onStopped: (String) -> Unit = {}
 ) {
 
     private val main = Handler(Looper.getMainLooper())
@@ -51,6 +53,7 @@ class VoiceFallback(
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
     private var job: Job? = null
+    private var retries = 0
 
     fun start() {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -73,9 +76,23 @@ class VoiceFallback(
                 "$where · ${settings.activeModel}"
             }
         )
-        if (recognizer == null) recognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        if (recognizer == null) {
+            recognizer = if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31) {
+                runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+                    .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }
+        }
         recognizer?.setRecognitionListener(listener)
         listen()
+    }
+
+    /** His tap on "try again" after the recogniser gave up. */
+    fun retry() {
+        retries = 0
+        listening = true
+        relisten(300)
     }
 
     fun stop() {
@@ -127,6 +144,7 @@ class VoiceFallback(
             if (text.isBlank()) {
                 listen()
             } else {
+                retries = 0
                 onHeard(text)
                 answer(text)
             }
@@ -137,15 +155,28 @@ class VoiceFallback(
             when (error) {
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
+                    retries = 0
                     onState("مسمعتش حاجة، بسمع تاني")
-                    listen()
+                    relisten(400)
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                    onError("محتاج إذن الميكروفون عشان أسمعك.")
-                else -> {
-                    onState("حصلت مشكلة في السماع ($error)، بحاول تاني")
-                    main.postDelayed({ listen() }, 800)
-                }
+                    stopWith("إذن الميكروفون مش ممنوح، فمفيش صوت داخل. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
+                SpeechRecognizer.ERROR_CLIENT ->
+                    retryOrStop(
+                        "خدمة التعرف على الكلام رفضت الطلب (خطأ 5). ده بيحصل لو الخدمة مش متسطبة أو " +
+                            "مقفولة على الموبايل، أو لو الموبايل مشغّل خدمة كلام تانية."
+                    )
+                SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+                    retryOrStop("خدمة التعرف على الكلام مشغولة بتطبيق تاني.")
+                SpeechRecognizer.ERROR_NETWORK,
+                SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                    retryOrStop("التعرف على الكلام محتاج نت في المسار ده والنت مش راضي يستجيب.")
+                SpeechRecognizer.ERROR_AUDIO ->
+                    retryOrStop("الميكروفون مش بيوصل صوت للخدمة. اقفل أي تطبيق تاني بيستخدم الميكروفون وجرّب تاني.")
+                SpeechRecognizer.ERROR_SERVER ->
+                    retryOrStop("خدمة التعرف على الكلام رجّعت خطأ من عندها.")
+                else ->
+                    retryOrStop("التعرف على الكلام وقف بخطأ ($error).")
             }
         }
     }
@@ -193,6 +224,33 @@ class VoiceFallback(
                 }
             }
         }
+    }
+
+    /** Two tries, then stop and say why. A silent five-time retry looks like the app is deaf. */
+    private fun retryOrStop(reason: String) {
+        retries++
+        if (retries > MAX_RETRIES) {
+            stopWith(reason + " وقفت المحاولة بعد $MAX_RETRIES مرات.")
+            return
+        }
+        onState(reason + " بحاول تاني ($retries/$MAX_RETRIES)")
+        relisten(1200)
+    }
+
+    private fun stopWith(reason: String) {
+        listening = false
+        runCatching { recognizer?.cancel() }
+        onError(reason)
+        onStopped(reason)
+    }
+
+    private fun relisten(delayMs: Long) {
+        runCatching { recognizer?.cancel() }
+        main.postDelayed({ if (listening) listen() }, delayMs)
+    }
+
+    private companion object {
+        const val MAX_RETRIES = 2
     }
 
     private fun resumeListening() {
