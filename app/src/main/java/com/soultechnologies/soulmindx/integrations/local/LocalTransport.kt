@@ -102,7 +102,7 @@ class LocalTransport(private val context: Context) {
                     _status.value = event.stage
                     AppLogger.info(
                         "LocalTransport",
-                        "stage: ${event.stage} after ${"%.1f".format((System.currentTimeMillis() - started) / 1000.0)}s"
+                        "stage: ${event.stage} after ${String.format(java.util.Locale.US, "%.1f", (System.currentTimeMillis() - started) / 1000.0)}s"
                     )
                 }
             }
@@ -164,8 +164,10 @@ class LocalTransport(private val context: Context) {
                 )
                 AppLogger.info(
                     "LocalTransport",
-                    "local turn: ${finish.outputTokens} tokens in ${"%.1f".format(seconds)}s " +
-                        "(${"%.1f".format(finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s), stop=${finish.stopReason}"
+                    "local turn: ${finish.outputTokens} tokens in " +
+                        "${String.format(java.util.Locale.US, "%.1f", seconds)}s (" +
+                        "${String.format(java.util.Locale.US, "%.1f", finish.outputTokens / seconds.coerceAtLeast(0.001))} tok/s), " +
+                        "stop=${finish.stopReason}"
                 )
                 // What a tool-eligible turn actually produced: the tools it was given, whether
                 // anything parsed as a call, and the words it answered with instead.
