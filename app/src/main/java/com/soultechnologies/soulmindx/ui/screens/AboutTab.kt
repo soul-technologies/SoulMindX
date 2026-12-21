@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.soultechnologies.soulmindx.SoulMindXApp
 import com.soultechnologies.soulmindx.update.UpdateManager
 import kotlinx.coroutines.launch
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 private const val AUTHOR_URL = "https://github.com/soul-technologies"
 private const val REPO_URL = "https://github.com/soul-technologies/SoulMindX"
@@ -97,8 +98,7 @@ fun AboutTab(modifier: Modifier = Modifier) {
                         modifier = Modifier.size(44.dp)
                     )
                     Text("SoulMindX", style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        "An AI coding and chat workspace that can run its model on this phone.",
+                    Text(t("An AI coding and chat workspace that can run its model on this phone."),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center
@@ -126,10 +126,10 @@ fun AboutTab(modifier: Modifier = Modifier) {
             }
         }
 
-        item { SectionLabel("Updates") }
+        item { SectionLabel(t("Updates")) }
         item { UpdateCard() }
 
-        item { SectionLabel("Made by") }
+        item { SectionLabel(t("Made by")) }
         item {
             AboutRow(
                 title = "soul-technologies",
@@ -139,25 +139,25 @@ fun AboutTab(modifier: Modifier = Modifier) {
         }
         item {
             AboutRow(
-                title = "Source",
+                title = t("Source"),
                 subtitle = "github.com/soul-technologies/SoulMindX",
                 onClick = { open(REPO_URL) }
             )
         }
         item {
             AboutRow(
-                title = "License",
-                subtitle = "Open source, Apache 2.0",
+                title = t("License"),
+                subtitle = t("Open source, Apache 2.0"),
                 onClick = { open(LICENSE_URL) }
             )
         }
 
-        item { SectionLabel("Built with") }
+        item { SectionLabel(t("Built with")) }
         items(BUILT_WITH.size) { index ->
             val credit = BUILT_WITH[index]
             AboutRow(
                 title = credit.name,
-                subtitle = credit.role,
+                subtitle = t(credit.role),
                 onClick = { open(credit.url) }
             )
         }
@@ -233,13 +233,13 @@ private fun UpdateCard() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             val status = when (val current = state) {
-                is UpdateManager.State.Idle -> "Check GitHub for a newer release."
-                is UpdateManager.State.Checking -> "Checking GitHub…"
-                is UpdateManager.State.UpToDate -> "This is the newest release."
+                is UpdateManager.State.Idle -> t("Check GitHub for a newer release.")
+                is UpdateManager.State.Checking -> t("Checking GitHub…")
+                is UpdateManager.State.UpToDate -> t("This is the newest release.")
                 is UpdateManager.State.Available -> "${current.release.tag} is available. ${current.release.notes.lineSequence().firstOrNull().orEmpty()}"
                 is UpdateManager.State.Downloading -> "Downloading ${current.release.tag}: ${current.percent}%"
                 is UpdateManager.State.Ready -> "${current.release.tag} downloaded and its signing key matches."
-                is UpdateManager.State.Installing -> "Android's installer is open."
+                is UpdateManager.State.Installing -> t("Android's installer is open.")
                 is UpdateManager.State.Failed -> current.message
             }
             Text(status, style = MaterialTheme.typography.bodySmall)
@@ -260,7 +260,7 @@ private fun UpdateCard() {
                     onClick = { scope.launch { updates?.check() } },
                     enabled = !busy && updates != null,
                     modifier = Modifier.fillMaxWidth()
-                ) { Text(if (busy) "Working…" else "Check for updates") }
+                ) { Text(if (busy) t("Working…") else t("Check for updates")) }
             }
         }
     }
