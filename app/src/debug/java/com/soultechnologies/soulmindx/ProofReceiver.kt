@@ -93,7 +93,10 @@ class ProofReceiver : BroadcastReceiver() {
             "screen_read_lock" -> {
                 val service = serviceOrNull() ?: return "FAIL app control not connected"
                 val labels = service.read().map { it.label }.filter { it.isNotBlank() }.joinToString(" | ")
-                if (labels.contains("locked", ignoreCase = true)) {
+                // The app speaks the language he chose, so the lock screen is in Arabic on an
+                // Arabic app. Matching only the English word made a working lock look broken.
+                val lockWords = listOf("locked", "مقفول", "مقفل", "unlock", "افتح")
+                if (lockWords.any { labels.contains(it, ignoreCase = true) }) {
                     "PASS lock screen in front of the app: $labels"
                 } else {
                     "FAIL no lock screen, saw: $labels"
