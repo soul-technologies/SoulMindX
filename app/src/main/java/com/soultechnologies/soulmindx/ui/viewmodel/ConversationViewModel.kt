@@ -464,6 +464,8 @@ class ConversationViewModel(
     private fun localTiming(provider: ProviderKind): String {
         if (provider != ProviderKind.ON_DEVICE) return ""
         val run = container.localTransport.lastRun ?: return ""
-        return " · أول كلمة ${"%.1f".format(run.firstTokenSeconds)}s من ${"%.1f".format(run.seconds)}s"
+        val fmt = java.util.Locale.US
+        return " · أول كلمة ${String.format(fmt, "%.1f", run.firstTokenSeconds)}s من " +
+            "${String.format(fmt, "%.1f", run.seconds)}s"
     }
 }
