@@ -37,6 +37,11 @@ class LocalTransport(private val context: Context) {
     var lastRun: LocalRun? = null
         private set
 
+    private val _status = kotlinx.coroutines.flow.MutableStateFlow("")
+
+    /** What the engine is doing before it has a word to show: loading, processing, generating. */
+    val status: kotlinx.coroutines.flow.StateFlow<String> = _status
+
     fun stream(config: AiRequestConfig, threads: Int = LocalEngine.suggestedThreads()): Flow<AiStreamEvent> = callbackFlow {
         val lib = native ?: run {
             trySend(AiStreamEvent.Failed("This build has no on-device inference library for this CPU."))
@@ -54,11 +59,21 @@ class LocalTransport(private val context: Context) {
         val firstTokenAt = AtomicLong(0)
         val text = StringBuilder()
         val thinking = StringBuilder()
+        // Local turns run without thinking. On a phone sized model the thinking tokens are most
+        // of the wait - 149 seconds before the first useful word on a 1.7B - so DIRECT renders
+        // enable_thinking false, which opens and closes an empty think block, and /no_think is
+        // the model-side switch for templates that ignore the flag.
+        val system = if (config.systemPrompt.contains("/no_think")) {
+            config.systemPrompt
+        } else {
+            config.systemPrompt + "\n/no_think"
+        }
         val request = LocalChatCodec.request(
-            system = config.systemPrompt,
+            system = system,
             messages = config.messages,
             tools = config.tools,
             thinking = false,
+            thinkingMode = LocalThinkingMode.DIRECT,
         )
         val splitter = LocalReasoningStream()
         fun emit(event: LocalEvent) {
@@ -71,10 +86,13 @@ class LocalTransport(private val context: Context) {
                     thinking.append(event.delta)
                     trySend(AiStreamEvent.Thinking(event.delta))
                 }
-                is LocalEvent.Status -> AppLogger.info(
-                    "LocalTransport",
-                    "stage: ${event.stage} after ${"%.1f".format((System.currentTimeMillis() - started) / 1000.0)}s"
-                )
+                is LocalEvent.Status -> {
+                    _status.value = event.stage
+                    AppLogger.info(
+                        "LocalTransport",
+                        "stage: ${event.stage} after ${"%.1f".format((System.currentTimeMillis() - started) / 1000.0)}s"
+                    )
+                }
             }
         }
         val worker = launch(Dispatchers.IO) {
@@ -141,8 +159,10 @@ class LocalTransport(private val context: Context) {
                             text.toString().replace("\n", " ").take(400)
                     )
                 }
+                _status.value = ""
                 close()
             } catch (err: Throwable) {
+                _status.value = ""
                 AppLogger.warn("LocalTransport", "Local generation failed", err)
                 trySend(AiStreamEvent.Failed(err.message ?: "Local inference failed."))
                 close()
