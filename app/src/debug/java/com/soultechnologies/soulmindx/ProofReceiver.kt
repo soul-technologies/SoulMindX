@@ -718,7 +718,9 @@ class ProofReceiver : BroadcastReceiver() {
         if (!container.reminderScheduler.schedule(reminder)) return "FAIL the alarm was refused"
         var posted = false
         var waitedSeconds = 0
-        for (i in 1..25) {
+        // Longer than the alarm needs on a phone: the emulator can be slow to deliver alarms,
+        // and a 25 second window was not enough to tell "late" from "never".
+        for (i in 1..60) {
             Thread.sleep(1_000)
             waitedSeconds = i
             if (com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)) {
