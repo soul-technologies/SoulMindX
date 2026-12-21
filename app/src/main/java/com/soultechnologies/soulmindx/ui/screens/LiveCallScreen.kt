@@ -113,7 +113,9 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     }
 
     LaunchedEffect(hasKey, permissionGranted, mode) {
-        if (mode == "live" && hasKey && permissionGranted) controller.start()
+        // start() decides between the live socket and the recogniser path, so the call begins
+        // with whichever one his setup can actually run - no dead screen waiting for a tap.
+        if (mode == "live" && permissionGranted) controller.start()
     }
     DisposableEffect(Unit) {
         onDispose { controller.stop() }
@@ -229,9 +231,10 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
             }
             if (!hasKey && mode == "live") {
                 NoticeCard(
-                    title = "مفيش مفتاح Gemini",
-                    body = "المكالمة المباشرة محتاجة مفتاح Gemini في الإعدادات. من غيره مفيش اتصال، " +
-                        "والصوت اللي في الإعدادات (اسمع عينة) شغال بصوت الموبايل."
+                    title = "المكالمة شغالة على موديلك",
+                    body = "المكالمة المباشرة (الصوت الحي) محتاجة مفتاح Gemini. من غيره المكالمة " +
+                        "بتشتغل بالتعرف على الكلام والصوت المختار على الموديل اللي انت مختاره، " +
+                        "فلو الموديل المحلي متحمّل هترد عليك من الموبايل."
                 )
             } else if (!permissionGranted) {
                 NoticeCard(
@@ -538,8 +541,13 @@ class LiveCallController(
         started = true
         val key = container.keyVault.getApiKey(ProviderKind.GEMINI)
         if (key.isBlank()) {
-            state.value = LiveSession.State.FAILED
-            detail.value = "مفيش مفتاح Gemini"
+            // The live socket is a Gemini feature, but the call is not. Without a Gemini key the
+            // call runs on the provider he actually selected - his on-device model included -
+            // through the recogniser and voice path, instead of dead-ending on a key he does not use.
+            started = false
+            useFallback(offlineOnly = false)
+            detail.value = "مفيش مفتاح Gemini، فالمكالمة شغالة على ${container.settings.settings.value.activeProviderKind.displayName} " +
+                "بالتعرف على الكلام والصوت المختار"
             return
         }
         val audioLayer = LiveAudio(
