@@ -477,6 +477,8 @@ class ProofReceiver : BroadcastReceiver() {
                 when (it) {
                     is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Text -> answer.append(it.delta)
                     is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Thinking -> thinking.append(it.delta)
+                    // Engine stage messages ("Loading model") are not answer text.
+                    is com.soultechnologies.soulmindx.integrations.local.LocalEvent.Status -> Unit
                 }
             }
         }
