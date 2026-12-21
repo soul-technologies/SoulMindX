@@ -33,7 +33,8 @@ adb wait-for-device
 # Can a person actually update over an older release? Install each published version in turn,
 # then the newest published one over it, and record exactly what Android says. This answers
 # "why does his phone say App not installed" with a package manager code, not a guess.
-if [ "${INSTALL_CHECK:-1}" = "1" ]; then
+INSTALL_CHECK_ABI="$(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
+if [ "${INSTALL_CHECK:-1}" = "1" ] && [ "$INSTALL_CHECK_ABI" = "arm64-v8a" ]; then
   echo "android $(adb shell getprop ro.build.version.sdk | tr -d '\r') on $(adb shell getprop ro.product.cpu.abi | tr -d '\r')" >> "$OUT/0-setup.txt"
   for BASE in v1.0.0 v1.1.0 v1.2.0; do
     curl -sSL -o "/tmp/base-$BASE.apk" "https://github.com/soul-technologies/SoulMindX/releases/download/$BASE/SoulMind-$BASE.apk" 2>/dev/null || true
@@ -55,6 +56,11 @@ if [ "${INSTALL_CHECK:-1}" = "1" ]; then
     fi
   done
   adb uninstall "$PKG" > /dev/null 2>&1 || true
+elif [ "${INSTALL_CHECK:-1}" = "1" ]; then
+  # The published APKs are arm64-v8a only. On an x86_64 image Android refuses them with
+  # INSTALL_FAILED_NO_MATCHING_ABIS, which says nothing about the phone, so record the skip.
+  echo "install-check skipped: published APKs are arm64-v8a, this emulator is $INSTALL_CHECK_ABI" >> "$OUT/0-setup.txt"
+  echo "::notice title=install-check::skipped on $INSTALL_CHECK_ABI - published APKs are arm64-v8a" 2>/dev/null || true
 fi
 
 adb install -r "$APK" 2>&1 | tee -a "$OUT/0-setup.txt"
@@ -82,7 +88,9 @@ prove() {
     sleep 2
     waited=$((waited + 2))
   done
-  echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" | tee -a "$OUT/proofs.txt"
+  line="${line:-RESULT $op :: FAIL no result within ${waited}s}"
+  echo "$line" | tee -a "$OUT/proofs.txt"
+  echo "::notice title=proof::$line" 2>/dev/null || true
   echo "${line:-RESULT $op :: FAIL no result within ${waited}s}" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
   case "$line" in
     *"RESULT $op :: PASS"*) ;;
