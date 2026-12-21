@@ -162,12 +162,25 @@ private fun SoulMindXRoot(
             unlocked = !lockSettings.appLockEnabled
         }
     }
-    // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate.
+    // Leaving the app re-arms the lock, so the prompt is not only a cold-start gate. The answer is
+    // read from the stored settings at that moment, not from the flow: a lock switched on a
+    // moment before the app went to the background has been written to DataStore but the cached
+    // flow has not caught up, and deciding from the stale value left a locked app open.
     val lifecycleOwner = LocalLifecycleOwner.current
-    val lockEnabled by rememberUpdatedState(lockSettings.appLockEnabled)
+    val lockScope = rememberCoroutineScope()
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && lockEnabled) unlocked = false
+            if (event == Lifecycle.Event.ON_STOP) {
+                lockScope.launch {
+                    if (container.settings.current().appLockEnabled) {
+                        unlocked = false
+                    } else {
+                        // One more read shortly after: the write may still have been in flight.
+                        kotlinx.coroutines.delay(400)
+                        if (container.settings.current().appLockEnabled) unlocked = false
+                    }
+                }
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
