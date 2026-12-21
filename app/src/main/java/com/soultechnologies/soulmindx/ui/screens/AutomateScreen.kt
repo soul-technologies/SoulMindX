@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soultechnologies.soulmindx.core.AutomationFrequency
 import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 @Composable
 fun AutomateScreen(
@@ -66,9 +67,8 @@ fun AutomateScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-                Text("Automate & Saved", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Reusable prompt schedules and bookmarked replies.",
+                Text(t("Automate & Saved"), style = MaterialTheme.typography.headlineSmall)
+                Text(t("Reusable prompt schedules and bookmarked replies."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -100,9 +100,8 @@ fun AutomateScreen(
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text("No automations yet", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Create repeatable Code or Chat prompts with one tap.",
+                            Text(t("No automations yet"), style = MaterialTheme.typography.titleMedium)
+                            Text(t("Create repeatable Code or Chat prompts with one tap."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -155,13 +154,13 @@ fun AutomateScreen(
                                         ) {
                                             Icon(Icons.Default.PlayArrow, null, Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Run now")
+                                            Text(t("Run now"))
                                         }
                                         Spacer(Modifier.weight(1f))
                                         IconButton(onClick = { viewModel.deleteAutomation(auto.id) }) {
                                             Icon(
                                                 Icons.Default.DeleteOutline,
-                                                contentDescription = "Delete automation",
+                                                contentDescription = t("Delete automation"),
                                                 tint = MaterialTheme.colorScheme.error
                                             )
                                         }
@@ -182,9 +181,8 @@ fun AutomateScreen(
                                 modifier = Modifier.size(48.dp)
                             )
                             Spacer(Modifier.height(8.dp))
-                            Text("No saved answers", style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "Bookmark any assistant reply to keep it here.",
+                            Text(t("No saved answers"), style = MaterialTheme.typography.titleMedium)
+                            Text(t("Bookmark any assistant reply to keep it here."),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -206,7 +204,7 @@ fun AutomateScreen(
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Text(
-                                        text = msg.modelUsed.ifBlank { "Saved reply" },
+                                        text = msg.modelUsed.ifBlank { t("Saved reply") },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -235,7 +233,7 @@ fun AutomateScreen(
                     .padding(16.dp)
                     .testTag("add_automation_fab")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "Create automation")
+                Icon(Icons.Default.Add, contentDescription = t("Create automation"))
             }
         }
     }
@@ -263,20 +261,20 @@ private fun CreateAutomationDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("New automation") },
+        title = { Text(t("New automation")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = title,
                     onValueChange = { title = it },
-                    label = { Text("Title") },
+                    label = { Text(t("Title")) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = prompt,
                     onValueChange = { prompt = it },
-                    label = { Text("Prompt") },
+                    label = { Text(t("Prompt")) },
                     minLines = 3,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -304,10 +302,10 @@ private fun CreateAutomationDialog(
             Button(
                 onClick = { onSave(title, prompt, frequency, kind) },
                 enabled = title.isNotBlank() && prompt.isNotBlank()
-            ) { Text("Save") }
+            ) { Text(t("Save")) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(t("Cancel")) }
         }
     )
 }
