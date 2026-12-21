@@ -72,6 +72,14 @@ class ConversationViewModel(
     private val _streamState = MutableStateFlow(StreamState())
     val streamState: StateFlow<StreamState> = _streamState.asStateFlow()
 
+    /** App names the fast path wants him to pick from, shown as chips under the reply. */
+    val suggestions = kotlinx.coroutines.flow.MutableStateFlow<List<String>>(emptyList())
+
+    fun pickSuggestion(name: String) {
+        suggestions.value = emptyList()
+        sendMessage(name)
+    }
+
     private val _snackbar = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val snackbar: SharedFlow<String> = _snackbar.asSharedFlow()
 
@@ -166,6 +174,7 @@ class ConversationViewModel(
     }
 
     fun sendMessage(overrideText: String? = null) {
+        suggestions.value = emptyList()
         val text = (overrideText ?: _draft.value).trim()
         if (text.isEmpty() || _streamState.value.isStreaming) return
         if (overrideText == null) _draft.value = ""
@@ -217,6 +226,7 @@ class ConversationViewModel(
                             sessionId, MessageRole.ASSISTANT, result,
                             modelUsed = t("On this phone")
                         )
+                        suggestions.value = command.candidates
                         return@launch
                     }
                     com.soultechnologies.soulmindx.ai.ApprovalDecision.REFUSED -> {
