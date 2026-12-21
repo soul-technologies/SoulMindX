@@ -145,7 +145,7 @@ class ConversationViewModel(
             if (_selectedSessionId.value == sessionId && archived) {
                 _selectedSessionId.value = null
             }
-            _snackbar.tryEmit(if (archived) "Archived conversation" else "Restored conversation")
+            _snackbar.tryEmit(if (archived) t("Archived conversation") else t("Restored conversation"))
         }
     }
 
@@ -154,7 +154,7 @@ class ConversationViewModel(
             if (_streamState.value.sessionId == sessionId) stopStreaming()
             repo.deleteSession(sessionId)
             if (_selectedSessionId.value == sessionId) _selectedSessionId.value = null
-            _snackbar.tryEmit("Deleted conversation")
+            _snackbar.tryEmit(t("Deleted conversation"))
         }
     }
 
@@ -189,7 +189,7 @@ class ConversationViewModel(
             }
 
             repo.addMessage(sessionId, MessageRole.USER, text).onFailure {
-                _snackbar.tryEmit("Could not save message. Check storage.")
+                _snackbar.tryEmit(t("Could not save message. Check storage."))
                 return@launch
             }
 
@@ -256,7 +256,8 @@ class ConversationViewModel(
             }
 
             if (provider.requiresApiKey && apiKey.isBlank()) {
-                val hint = "No API key is configured for ${provider.displayName}. Open Settings → Providers to add your key or switch to a Local / Ollama endpoint."
+                val hint = t("No API key is configured for this provider. Open Settings, Providers, to add your key or switch to a local endpoint.") +
+                    " (${provider.displayName})"
                 repo.addMessage(sessionId, MessageRole.ASSISTANT, hint, isError = true, modelUsed = provider.badge(model))
                 return@launch
             }
@@ -327,7 +328,7 @@ class ConversationViewModel(
                         toolActivities += ToolActivity(
                             name = event.call.name,
                             target = event.call.argumentsJson.take(120),
-                            summary = "Running"
+                            summary = t("Running")
                         )
                         _streamState.value = _streamState.value.copy(tools = toolActivities.toList())
                     }
@@ -336,7 +337,7 @@ class ConversationViewModel(
                         if (index >= 0) {
                             toolActivities[index] = toolActivities[index].copy(
                                 summary = event.result.content.lineSequence().firstOrNull()?.take(160)
-                                    ?: if (event.result.isError) "Failed" else "Done",
+                                    ?: if (event.result.isError) t("Failed") else t("Done"),
                                 isError = event.result.isError
                             )
                         }
@@ -348,7 +349,7 @@ class ConversationViewModel(
                         repo.addMessage(
                             sessionId = sessionId,
                             role = MessageRole.ASSISTANT,
-                            text = accumulatedText.toString().ifBlank { "(No response text returned.)" },
+                            text = accumulatedText.toString().ifBlank { t("(No response text returned.)") },
                             thinking = accumulatedThinking.toString(),
                             thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
                             latencyMs = System.currentTimeMillis() - startedAt,
