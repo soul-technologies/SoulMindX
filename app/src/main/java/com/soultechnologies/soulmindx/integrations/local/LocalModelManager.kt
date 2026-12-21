@@ -46,6 +46,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class LocalModelManager(private val context: Context) {
 
+    /** Progress reports are launched, never awaited: their caller may be the network thread. */
+    private val updateScope =
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
     /** GPU experiments are off: this app ships the CPU path only, as proven on his phone. */
     private fun experimentalEnabled(): Boolean = false
     val gpuSupport = GpuSupport(context)
@@ -213,7 +217,9 @@ class LocalModelManager(private val context: Context) {
                             if (now - lastUpdate >= 500 || count == model.bytes) {
                                 lastUpdate = now
                                 setStatus(id, if (count == model.bytes) "Verifying" else "Downloading ${count * 100 / model.bytes}%")
-                                kotlinx.coroutines.runBlocking { progress(count, model.bytes) }
+                                // Not runBlocking: this runs on an OkHttp thread, and blocking it
+                                // on a coroutine can deadlock the very thread that must finish.
+                                updateScope.launch { progress(count, model.bytes) }
                             }
                         }, offset)
                     }
@@ -310,7 +316,7 @@ class LocalModelManager(private val context: Context) {
                         if (now - lastUpdate >= 500 || count == asset.bytes) {
                             lastUpdate = now
                             setStatus(model.id, "Downloading ${(completed + count) * 100 / total}%")
-                            kotlinx.coroutines.runBlocking { progress(completed + count, total) }
+                            updateScope.launch { progress(completed + count, total) }
                         }
                     }
                 }
