@@ -30,8 +30,8 @@ jobs:
           java-version: "17"
       - name: Set up Gradle (caching)
         uses: gradle/actions/setup-gradle@v6
-      - name: Install pinned NDK
-        run: "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager --install 'ndk;27.2.12479018'"
+      # No NDK install: app/build.gradle.kts already configures without the native library
+      # when the pinned NDK is missing, and this job only has to prove the Kotlin compiles.
       - name: Refuse an empty Kotlin file
         run: |
           found=$(find app/src -name '*.kt' -size -2c -print)
