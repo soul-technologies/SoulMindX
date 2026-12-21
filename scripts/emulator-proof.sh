@@ -190,6 +190,11 @@ adb logcat -d -s AutomationWorker:I >> "$OUT/automation.txt" 2>&1 || true
 prove reminder_state
 prove reminder_create
 prove reminder_fire
+# The call shape end to end: the alarm fires by itself, the notification is a call with a
+# full-screen intent, answering reaches the voice engine, and snooze re-arms it.
+prove reminder_call_flow
+sleep 2
+shot reminder-call
 prove reminder_dismiss
 adb shell dumpsys notification --noredact > "$OUT/notifications.txt" 2>&1 || true
 if grep -q "reminder_calls" "$OUT/notifications.txt"; then
