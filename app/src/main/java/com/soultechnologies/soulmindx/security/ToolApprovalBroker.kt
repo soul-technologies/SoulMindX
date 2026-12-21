@@ -52,7 +52,12 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
     fun gate(mode: PermissionMode, interactive: Boolean): suspend (ToolSpec?, ToolCall) -> ApprovalDecision =
         { spec, call ->
             if (interactive) {
-                oneAtATime.withLock { decide(mode, interactive, spec, call) }
+                // The lock is held while a person answers. If the card is never answered it is
+                // released and the request reported as pending, so one card cannot freeze every
+                // later approval in the app.
+                kotlinx.coroutines.withTimeoutOrNull(APPROVAL_WAIT_MS) {
+                    oneAtATime.withLock { decide(mode, interactive, spec, call) }
+                } ?: ApprovalDecision.PENDING
             } else {
                 decide(mode, interactive, spec, call)
             }
@@ -86,11 +91,11 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
     }
 
     fun approve() {
-        waiter?.complete(true)
+        runCatching { waiter?.complete(true) }
     }
 
     fun refuse() {
-        waiter?.complete(false)
+        runCatching { waiter?.complete(false) }
     }
 
     /** "Do not ask again" for this tool only, from his own tap. Revocable in settings. */
@@ -161,7 +166,10 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
 
     private companion object {
         /** Tools that always show the card, whatever he tapped before. */
-        val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "user_tool")
+        val ALWAYS_ASK = setOf("run_shell", "delete_entry", "screen_tap", "screen_type")
+
+        /** How long a card waits for him before it is reported as pending. */
+        const val APPROVAL_WAIT_MS = 120_000L
 
         /** How each tool is named to him, in his own language. */
         val ARABIC_NAMES = mapOf(
