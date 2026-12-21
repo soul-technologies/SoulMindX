@@ -705,7 +705,7 @@ class ProofReceiver : BroadcastReceiver() {
             return "FAIL the system refused the alarm"
         }
         val stored = store.find(reminder.id) != null
-        return "PASS scheduled=${reminder.id.take(8)} mode=${reminder.mode.key} " +
+        return "PASS id=${reminder.id} scheduled=${reminder.id.take(8)} mode=${reminder.mode.key} " +
             "in=${reminder.minutesLeft()}min stored=$stored count=${store.all().size}"
     }
 
