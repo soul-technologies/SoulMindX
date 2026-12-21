@@ -39,6 +39,28 @@ echo "$line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 
 sleep 3
 adb exec-out screencap -p > "$OUT/arabic-app-command.png" 2>/dev/null || true
+
+# The call-shaped reminder, end to end. It lives in this light job because the long tool-loop
+# run dies before it reaches these checks, and a proof that never runs proves nothing.
+adb logcat -c
+adb shell am broadcast -a com.soultechnologies.soulmindx.PROOF -p "$PKG" --es op reminder_call_flow > /dev/null 2>&1
+waited=0
+call_line=""
+while [ "$waited" -lt 120 ]; do
+  call_line=$(adb logcat -d -s PROOF:I 2>/dev/null | grep "RESULT reminder_call_flow ::" | tail -1)
+  [ -n "$call_line" ] && break
+  sleep 2
+  waited=$((waited + 2))
+done
+call_line="${call_line:-RESULT reminder_call_flow :: FAIL no result within ${waited}s}"
+echo "$call_line" | tee -a "$LOG"
+echo "::notice title=proof::$call_line" 2>/dev/null || true
+adb exec-out screencap -p > "$OUT/reminder-call.png" 2>/dev/null || true
+
+case "$call_line" in
+  *"RESULT reminder_call_flow :: PASS"*) ;;
+  *) exit 1 ;;
+esac
 adb shell dumpsys activity activities 2>/dev/null | grep -m2 "mResumedActivity\|topResumedActivity" >> "$LOG" 2>&1
 
 case "$line" in
