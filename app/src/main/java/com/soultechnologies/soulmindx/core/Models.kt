@@ -145,7 +145,12 @@ data class AppSettings(
     val memoryEnabledForCode: Boolean = true,
     val streamingEnabled: Boolean = true,
     val appLockEnabled: Boolean = false,
-    val language: AppLanguage = AppLanguage.ENGLISH
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    /**
+     * The language the recogniser is asked for, and nothing else: the reply still follows what he
+     * actually said. Empty means "follow the app language", which is the default until he picks.
+     */
+    val recognitionLanguage: String = ""
 )
 
 @Serializable
