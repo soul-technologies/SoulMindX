@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.UUID
+import com.soultechnologies.soulmindx.core.AppLanguage
 
 data class ProviderTestState(
     val testingKind: ProviderKind? = null,
@@ -112,6 +113,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     fun updateMemoryCode(v: Boolean) = viewModelScope.launch { settingsRepo.updateMemoryCode(v) }
     fun updateStreaming(v: Boolean) = viewModelScope.launch { settingsRepo.updateStreaming(v) }
     fun updateAppLock(v: Boolean) = viewModelScope.launch { settingsRepo.updateAppLock(v) }
+    fun updateLanguage(language: AppLanguage) = viewModelScope.launch { settingsRepo.updateLanguage(language) }
 
     fun saveMemory(
         id: String? = null,
