@@ -276,7 +276,8 @@ class ConversationViewModel(
                 currentSettings.globalInstructions,
                 currentSettings.permissionMode,
                 text,
-                memoryEnabled = if (kind == ConversationKind.CODE) currentSettings.memoryEnabledForCode else currentSettings.memoryEnabledForChat
+                memoryEnabled = if (kind == ConversationKind.CODE) currentSettings.memoryEnabledForCode else currentSettings.memoryEnabledForChat,
+                compact = provider == ProviderKind.ON_DEVICE
             )
 
             val startedAt = System.currentTimeMillis()
@@ -351,7 +352,7 @@ class ConversationViewModel(
                             thinking = accumulatedThinking.toString(),
                             thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
                             latencyMs = System.currentTimeMillis() - startedAt,
-                            modelUsed = provider.badge(model, localSpeed(provider)),
+                            modelUsed = provider.badge(model, localSpeed(provider)) + localTiming(provider),
                             tools = toolActivities.toList()
                         )
                     }
@@ -408,13 +409,17 @@ class ConversationViewModel(
         globalInstructions: String,
         permissionMode: PermissionMode,
         query: String,
-        memoryEnabled: Boolean
+        memoryEnabled: Boolean,
+        compact: Boolean = false
     ): String {
         val sb = StringBuilder()
         val agent = agents.value.firstOrNull { it.id == _selectedAgentId.value }
         sb.appendLine("You are ${AppBranding.APP_NAME}, an intelligent Android ${if (kind == ConversationKind.CODE) "coding" else "chat"} assistant.")
         if (agent != null && agent.instructions.isNotBlank()) {
-            sb.appendLine("Agent (${agent.name}, tone: ${agent.tone}): ${agent.instructions}")
+            // A 1.7B model on a phone reads a page of instructions slowly and answers worse for
+            // it, so the local prompt keeps the first couple of lines and drops the rest.
+            val instructions = if (compact) agent.instructions.take(260) else agent.instructions
+            sb.appendLine("Agent (${agent.name}, tone: ${agent.tone}): $instructions")
         }
         if (globalInstructions.isNotBlank()) {
             sb.appendLine("User instructions: $globalInstructions")
@@ -424,17 +429,21 @@ class ConversationViewModel(
             val project = repo.getProject(projectId)
             if (project != null) {
                 sb.appendLine("Active project: ${project.name}")
-                sb.appendLine(container.workspaceManager.summarizeContext(project.folderName))
+                if (!compact) sb.appendLine(container.workspaceManager.summarizeContext(project.folderName))
             }
         }
         if (memoryEnabled && (agent?.useMemory != false)) {
             val memories = repo.buildMemoryContext(kind, projectId, query)
             if (memories.isNotEmpty()) {
                 sb.appendLine("Relevant saved memory:")
-                memories.forEach { sb.appendLine("- [${it.folder}] ${it.title}: ${it.content}") }
+                val kept = if (compact) memories.take(2) else memories
+                kept.forEach {
+                    val body = if (compact) it.content.take(140) else it.content
+                    sb.appendLine("- [${it.folder}] ${it.title}: $body")
+                }
             }
         }
-        val mcpSummary = container.mcpRepository.summarizeToolsForPrompt()
+        val mcpSummary = if (compact) "" else container.mcpRepository.summarizeToolsForPrompt()
         if (mcpSummary.isNotBlank()) {
             sb.appendLine(mcpSummary)
         }
@@ -450,4 +459,11 @@ class ConversationViewModel(
     /** The speed of the run that just finished, for the reply card. Cloud runs report nothing. */
     private fun localSpeed(provider: ProviderKind): Double =
         if (provider == ProviderKind.ON_DEVICE) container.localTransport.lastRun?.tokensPerSecond ?: 0.0 else 0.0
+
+    /** First word and total, measured on this phone, small enough to sit under the reply. */
+    private fun localTiming(provider: ProviderKind): String {
+        if (provider != ProviderKind.ON_DEVICE) return ""
+        val run = container.localTransport.lastRun ?: return ""
+        return " · أول كلمة ${"%.1f".format(run.firstTokenSeconds)}s من ${"%.1f".format(run.seconds)}s"
+    }
 }
