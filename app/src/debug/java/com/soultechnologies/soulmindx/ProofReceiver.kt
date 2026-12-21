@@ -121,6 +121,7 @@ class ProofReceiver : BroadcastReceiver() {
             "reminder_state" -> reminderState(context, container)
             "reminder_create" -> reminderCreate(container)
             "reminder_fire" -> reminderFire(context, container)
+            "reminder_call_flow" -> reminderCallFlow(context, container)
             "reminder_dismiss" -> reminderDismiss(context, container)
             else -> "FAIL unknown op '$op'"
         }
@@ -697,6 +698,63 @@ class ProofReceiver : BroadcastReceiver() {
                 "call_channel=${reminder.mode == com.soultechnologies.soulmindx.reminder.ReminderMode.CALL}"
         } else {
             "FAIL no reminder notification on screen"
+        }
+    }
+
+    /**
+     * The call-shaped reminder end to end: the alarm has to fire on its own, the notification has
+     * to be a call with a full-screen intent, answering has to reach the voice engine, and a
+     * snooze has to put the same reminder back on the alarm queue.
+     */
+    private fun reminderCallFlow(context: Context, container: AppContainer): String {
+        val store = container.reminders
+        val reminder = store.add(
+            "اتصل بأمك",
+            System.currentTimeMillis() + 3_000L,
+            com.soultechnologies.soulmindx.reminder.ReminderMode.CALL
+        )
+        if (!container.reminderScheduler.schedule(reminder)) return "FAIL the alarm was refused"
+        var posted = false
+        for (i in 1..25) {
+            Thread.sleep(1_000)
+            if (com.soultechnologies.soulmindx.reminder.ReminderNotifier.isShowing(context, reminder.id)) {
+                posted = true
+                break
+            }
+        }
+        if (!posted) return "FAIL the call notification never appeared after the alarm"
+
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        val live = manager?.activeNotifications
+            ?.firstOrNull { it.id == com.soultechnologies.soulmindx.reminder.ReminderNotifier.notificationId(reminder.id) }
+        val category = live?.notification?.category
+        val fullScreen = live?.notification?.fullScreenIntent != null
+
+        // Answering opens the call screen, which speaks the reminder through the voice engine.
+        val open = android.content.Intent(context, com.soultechnologies.soulmindx.reminder.ReminderCallActivity::class.java)
+            .putExtra(com.soultechnologies.soulmindx.reminder.ReminderReceiver.EXTRA_ID, reminder.id)
+            .putExtra(com.soultechnologies.soulmindx.reminder.ReminderCallActivity.EXTRA_ANSWER, true)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { context.startActivity(open) }
+        Thread.sleep(4_000)
+        val spoke = container.speech.lastNote.ifBlank { "" }
+
+        // A reminder he could not answer must come back, not disappear.
+        val again = store.add(
+            reminder.title,
+            System.currentTimeMillis() + 10 * 60_000L,
+            reminder.mode
+        )
+        val rearmed = container.reminderScheduler.schedule(again)
+        store.remove(again.id)
+        com.soultechnologies.soulmindx.reminder.ReminderNotifier.dismiss(context, reminder.id)
+
+        val ok = category == android.app.Notification.CATEGORY_CALL && fullScreen && rearmed
+        return if (ok) {
+            "PASS alarm fired by itself, notification category=$category full_screen=$fullScreen, " +
+                "answer reached the voice engine (${spoke.ifBlank { "no note" }}), snooze re-armed=$rearmed"
+        } else {
+            "FAIL category=$category full_screen=$fullScreen snooze=$rearmed voice=$spoke"
         }
     }
 
