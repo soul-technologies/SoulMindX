@@ -48,7 +48,10 @@ object ReminderParser {
         "اربعه" to 4.0, "اربع" to 4.0, "خمسه" to 5.0, "خمس" to 5.0,
         "سته" to 6.0, "ست" to 6.0, "سبعه" to 7.0, "سبع" to 7.0,
         "تمانيه" to 8.0, "تمنيه" to 8.0, "تسعه" to 9.0, "عشره" to 10.0,
-        "عشر" to 10.0
+        "عشر" to 10.0,
+        // A unit on its own is also the amount: "بعد يوم", "بعد ساعتين", "بعد أسبوع".
+        "يوم" to 1.0, "ساعه" to 1.0, "ساعتين" to 2.0, "دقيقه" to 1.0,
+        "اسبوع" to 1.0, "شهر" to 1.0, "ليله" to 1.0
     )
 
     private val LEAD_INS = listOf("إن", "ان", "على", "انى", "أن", "بأن", "بان", "بإن", "انّ")
@@ -226,6 +229,8 @@ object ReminderParser {
                 today -> "النهاردة"
                 else -> ""
             }
+            // "الساعة ٧ بالليل": the day word belongs to the time, not to the reminder text.
+            while (consumed < tokens.size && isDayWord(norm(tokens[consumed]))) consumed++
             val clockText = String.format(Locale.US, "%d:%02d", hour, minute)
             val spoken = listOf(dayWords, "الساعة $clockText", if (evening) "بالليل" else if (morning) "الصبح" else "")
                 .filter { it.isNotEmpty() }.joinToString(" ")
@@ -254,6 +259,11 @@ object ReminderParser {
         }
         return null
     }
+
+    private fun isDayWord(flat: String): Boolean = flat in setOf(
+        "بالليل", "بليل", "بالصبح", "الصبح", "بالعصر", "بالظهر", "بالفجر", "الفجر",
+        "بكره", "بكره", "النهارده", "النهاردة", "مساء", "صباح", "بالعشا"
+    )
 
     private fun nextOccurrence(time: LocalTime, now: Long, zone: ZoneId, tomorrow: Boolean): Long {
         val nowDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zone)
