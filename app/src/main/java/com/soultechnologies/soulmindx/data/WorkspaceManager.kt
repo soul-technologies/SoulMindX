@@ -82,6 +82,12 @@ class WorkspaceManager(context: Context) {
                     temp.delete()
                 }
             }.onFailure { err ->
+                // A failed write used to leave its .tmp_ file behind.
+                runCatching {
+                    target.parentFile?.listFiles()
+                        ?.filter { it.name.startsWith(".tmp_${target.name}_") }
+                        ?.forEach { it.delete() }
+                }
                 AppLogger.error("WorkspaceManager", "Atomic write failed for $relativePath", err)
             }
         }
