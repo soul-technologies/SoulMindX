@@ -190,6 +190,12 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 )
                 Spacer(Modifier.height(8.dp))
             }
+            NoticeCard(
+                title = "المكالمة بتقف لو خرجت من التطبيق",
+                body = "المكالمة شغالة جوه التطبيق بس. لو رجعت للشاشة الرئيسية أو قفلت الشاشة، " +
+                    "الصوت بيقف والاتصال بيتقفل."
+            )
+            Spacer(Modifier.height(8.dp))
             if (mode == "offline") {
                 NoticeCard(
                     title = "التعرف على الكلام أوفلاين",
