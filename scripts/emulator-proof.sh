@@ -196,6 +196,20 @@ if grep -q "reminder_calls" "$OUT/notifications.txt"; then
   echo "reminder call channel present in the system notification dump" | tee -a "$OUT/0-setup.txt"
 fi
 
+# The reminder arriving as a call. It is started with the id the proof just created, because a
+# background process cannot raise an activity on Android 10: without this the captured screen
+# was whatever happened to be open.
+REMINDER_ID=$(grep -oE 'id=[0-9a-fA-F-]{36}' "$OUT/proofs.txt" 2>/dev/null | tail -1 | cut -d= -f2)
+CALL_ACTIVITY="$PKG/com.soultechnologies.soulmindx.reminder.ReminderCallActivity"
+if [ -n "$REMINDER_ID" ]; then
+  adb shell am start -S -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > /dev/null 2>&1
+  sleep 6
+  adb exec-out screencap -p > "$OUT/reminder-call.png" 2>/dev/null || true
+  echo "reminder call screenshot from reminder $REMINDER_ID" | tee -a "$OUT/0-setup.txt"
+else
+  echo "no reminder id printed, so the call screenshot was skipped" | tee -a "$OUT/0-setup.txt"
+fi
+
 # Screenshots of the three screens a person looks at first. They land in the evidence folder,
 # and the proof workflow attaches them to the newest release, so there is a plain public link
 # instead of an artifact behind a login.
