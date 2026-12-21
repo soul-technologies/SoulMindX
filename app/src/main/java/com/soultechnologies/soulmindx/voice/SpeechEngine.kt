@@ -234,7 +234,6 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                     applyLanguageFor(queued)
                     system?.speak(queued, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
                 }
-            }
             } else {
                 // No engine at all: say what to do about it, and tell the caller so the reply is
                 // not left silent with no explanation.
