@@ -82,6 +82,16 @@ class ReminderParserTest {
     }
 
     @Test
+    fun theExactSentenceTheEmptyStatePrintsWorks() {
+        // The Reminders screen prints this sentence word for word, "بإن" included.
+        val parsed = parse("فكرني بعد ١٠ دقايق بإن أتصل بأمي")
+        assertNotNull("the sentence the screen prints was not understood", parsed)
+        assertTrue(parsed!!.resolved)
+        assertEquals(10L, minutesFromNow(parsed.readings.first().at))
+        assertEquals("أتصل بأمي", parsed.readings.first().title)
+    }
+
+    @Test
     fun anOrdinaryQuestionIsNotAReminder() {
         assertNull(parse("إزاي أعمل كيكة"))
         assertNull(parse("افتح فيسبوك"))
