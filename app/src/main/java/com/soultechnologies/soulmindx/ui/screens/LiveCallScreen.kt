@@ -155,8 +155,23 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     label = { Text("صوت الموبايل") },
                     modifier = Modifier.testTag("live_mode_fallback")
                 )
+                FilterChip(
+                    selected = mode == "offline",
+                    onClick = { controller.useFallback(offlineOnly = true) },
+                    label = { Text("أوفلاين") },
+                    modifier = Modifier.testTag("live_mode_offline")
+                )
             }
             Spacer(Modifier.height(10.dp))
+            if (mode == "offline") {
+                NoticeCard(
+                    title = "التعرف على الكلام أوفلاين",
+                    body = "بيستخدم نموذج التعرف على الكلام اللي على الموبايل، من غير نت. " +
+                        "لو الموبايل مفيهوش عربي أوفلاين متحمّل، أو مش بيدعمه، الكلام مش هيتفهم " +
+                        "وهتلاقي رسالة خطأ هنا بدل ما يفضل ساكت. جرّب مسار صوت الموبايل في الحالة دي."
+                )
+                Spacer(Modifier.height(8.dp))
+            }
             if (mode == "fallback") {
                 NoticeCard(
                     title = "المسار البديل شغال",
@@ -345,18 +360,19 @@ class LiveCallController(private val container: AppContainer) : LiveSession.List
     private var running = false
 
     /** Switch to the recogniser plus phone voice path, which needs no live socket. */
-    fun useFallback() {
+    fun useFallback(offlineOnly: Boolean = false) {
         runCatching { session?.close() }
         session = null
         runCatching { audio?.stop() }
         audio = null
-        mode.value = "fallback"
+        mode.value = if (offlineOnly) "offline" else "fallback"
         state.value = LiveSession.State.READY
         detail.value = "المسار البديل: تعرف على الكلام + الصوت المختار"
         said.value = ""
         val layer = VoiceFallback(
             context = container.context,
             container = container,
+            offlineOnly = offlineOnly,
             onHeard = { text -> heard.value = text },
             onReply = { text -> said.value = text },
             onState = { text -> detail.value = text },
