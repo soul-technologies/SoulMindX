@@ -20,6 +20,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.buffer
 
+/** The threads to use: the small cores are usually slower than the big ones. */
+private fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 6)
+
 /** What one on-device run measured, so the app can show numbers instead of claims. */
 data class LocalRun(
     val promptTokens: Int,
@@ -57,7 +60,7 @@ class LocalTransport(private val context: Context) {
     /** What the engine is doing before it has a word to show: loading, processing, generating. */
     val status: kotlinx.coroutines.flow.StateFlow<String> = _status
 
-    fun stream(config: AiRequestConfig, threads: Int = suggestedThreads()): Flow<AiStreamEvent> = callbackFlow {
+    fun stream(config: AiRequestConfig, threads: Int = defaultThreads()): Flow<AiStreamEvent> = callbackFlow {
         val lib = native ?: run {
             trySend(AiStreamEvent.Failed("This build has no on-device inference library for this CPU."))
             close()
@@ -279,11 +282,6 @@ internal object ModelFiles {
                 "Too big for this phone: about ${needed}MB needed of ${totalMb}MB. A smaller quantisation or a smaller model will run."
             },
         )
-    }
-
-    companion object {
-        /** The threads to use: the small cores are usually slower than the big ones. */
-        fun suggestedThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 6)
     }
 
     /** A tiny JSON payload the native side reads for the cache key. */
