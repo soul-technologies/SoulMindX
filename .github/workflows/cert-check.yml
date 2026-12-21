@@ -1,0 +1,65 @@
+name: Cert check
+
+# Reads the signing certificate straight out of the newest signed APK and publishes
+# it as commit statuses, so the digest can be compared with the installed app
+# without a token and without publishing a release first.
+
+on:
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  actions: read
+  statuses: write
+
+jobs:
+  certs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Download the newest signed APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          RUN=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-release.yml --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          echo "run: $RUN"
+          test -n "$RUN" || { echo "no successful Release APK run"; exit 1; }
+          mkdir -p dist
+          gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name SoulMind-release-apk --dir dist
+          ls -l dist
+
+      - name: Read the signing certificate and the APK facts
+        run: |
+          APK=$(ls dist/*.apk | head -1)
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --min-sdk-version 21 --print-certs "$APK" | tee certs.txt
+          CERT=$(grep -m1 'SHA-256 digest' certs.txt | sed 's/.*: //' | tr -d ' ')
+          SIZE=$(stat -c%s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          BADGING=$("$BT/aapt2" dump badging "$APK" | head -2 | tr '\n' ' ')
+          {
+            echo "CERT_SHA256=$CERT"
+            echo "APK_SIZE=$SIZE"
+            echo "APK_SHA256=$SHA"
+            echo "APK_BADGING=$BADGING"
+          } > facts.txt
+          cat facts.txt
+
+      - name: Publish the facts as commit statuses
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          get() { grep -m1 "^$1=" facts.txt | cut -d= -f2-; }
+          CERT=$(get CERT_SHA256)
+          SIZE=$(get APK_SIZE)
+          SHA=$(get APK_SHA256)
+          BADGING=$(get APK_BADGING)
+          post() {
+            gh api -X POST "/repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+              -f state=success -f context="$1" -f description="$2" > /dev/null
+          }
+          post "apk-cert-sha256" "$CERT"
+          post "apk-facts" "size=$SIZE sha256=$SHA"
+          post "apk-badging" "$(echo "$BADGING" | cut -c1-140)"
+          echo "published"
