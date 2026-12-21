@@ -74,6 +74,7 @@ import com.soultechnologies.soulmindx.data.WorkspaceEntry
 import com.soultechnologies.soulmindx.ui.components.SafeWebPreview
 import com.soultechnologies.soulmindx.ui.theme.JetBrainsMonoFontFamily
 import com.soultechnologies.soulmindx.ui.viewmodel.WorkspaceViewModel
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 @Composable
 fun WorkspaceScreen(
@@ -132,7 +133,7 @@ fun WorkspaceScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "Workspace Files",
+                    text = t("Workspace Files"),
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
@@ -145,13 +146,13 @@ fun WorkspaceScreen(
                 onClick = { showNewFolderDialog = true },
                 modifier = Modifier.testTag("new_folder_button")
             ) {
-                Icon(Icons.Default.CreateNewFolder, contentDescription = "New folder")
+                Icon(Icons.Default.CreateNewFolder, contentDescription = t("New folder"))
             }
             IconButton(
                 onClick = { showNewFileDialog = true },
                 modifier = Modifier.testTag("new_file_button")
             ) {
-                Icon(Icons.Default.Add, contentDescription = "New file")
+                Icon(Icons.Default.Add, contentDescription = t("New file"))
             }
         }
 
@@ -180,7 +181,7 @@ fun WorkspaceScreen(
                 FilterChip(
                     selected = false,
                     onClick = { showNewProjectDialog = true },
-                    label = { Text("New project") },
+                    label = { Text(t("New project")) },
                     leadingIcon = {
                         Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -193,7 +194,7 @@ fun WorkspaceScreen(
         OutlinedTextField(
             value = searchQuery,
             onValueChange = viewModel::updateSearch,
-            placeholder = { Text("Search files in workspace…") },
+            placeholder = { Text(t("Search files in workspace…")) },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             singleLine = true,
             shape = MaterialTheme.shapes.medium,
@@ -215,9 +216,8 @@ fun WorkspaceScreen(
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(Modifier.height(8.dp))
-                    Text("No matching files", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Tap + to add a file to this project.",
+                    Text(t("No matching files"), style = MaterialTheme.typography.titleMedium)
+                    Text(t("Tap + to add a file to this project."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -262,7 +262,7 @@ fun WorkspaceScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = if (entry.isDirectory) "Folder" else formatBytes(entry.sizeBytes),
+                                    text = if (entry.isDirectory) t("Folder") else formatBytes(entry.sizeBytes),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -283,9 +283,9 @@ fun WorkspaceScreen(
 
     if (showNewFileDialog) {
         SingleNameDialog(
-            title = "New file",
-            label = "Path (e.g. src/Helper.kt)",
-            confirmLabel = "Create",
+            title = t("New file"),
+            label = t("Path (e.g. src/Helper.kt)"),
+            confirmLabel = t("Create"),
             onDismiss = { showNewFileDialog = false },
             onConfirm = { name ->
                 viewModel.createFile(name)
@@ -295,9 +295,9 @@ fun WorkspaceScreen(
     }
     if (showNewFolderDialog) {
         SingleNameDialog(
-            title = "New folder",
-            label = "Folder path",
-            confirmLabel = "Create",
+            title = t("New folder"),
+            label = t("Folder path"),
+            confirmLabel = t("Create"),
             onDismiss = { showNewFolderDialog = false },
             onConfirm = { name ->
                 viewModel.createFolder(name)
@@ -307,12 +307,12 @@ fun WorkspaceScreen(
     }
     if (showNewProjectDialog) {
         SingleNameDialog(
-            title = "New project",
-            label = "Project name",
-            confirmLabel = "Create",
+            title = t("New project"),
+            label = t("Project name"),
+            confirmLabel = t("Create"),
             onDismiss = { showNewProjectDialog = false },
             onConfirm = { name ->
-                viewModel.createProject(name, "Local coding workspace")
+                viewModel.createProject(name, t("Local coding workspace"))
                 showNewProjectDialog = false
             }
         )
@@ -326,10 +326,10 @@ fun WorkspaceScreen(
                 TextButton(onClick = {
                     viewModel.deleteEntry(entry)
                     entryToDelete = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(t("Delete"), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { entryToDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { entryToDelete = null }) { Text(t("Cancel")) }
             }
         )
     }
@@ -365,7 +365,7 @@ private fun CodeEditorView(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to files")
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = t("Back to files"))
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -381,18 +381,18 @@ private fun CodeEditorView(
                     )
                 }
                 IconButton(onClick = onUndo, enabled = canUndo) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = t("Undo"))
                 }
                 IconButton(onClick = onRedo, enabled = canRedo) {
-                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = "Redo")
+                    Icon(Icons.AutoMirrored.Filled.Redo, contentDescription = t("Redo"))
                 }
                 IconButton(onClick = onAskAgent, modifier = Modifier.testTag("ask_agent_editor_button")) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = "Ask SoulMindX", tint = MaterialTheme.colorScheme.primary)
+                    Icon(Icons.Default.AutoAwesome, contentDescription = t("Ask SoulMindX"), tint = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = onSave, enabled = isDirty && !isSaving, modifier = Modifier.testTag("save_file_button")) {
                     Icon(
                         Icons.Default.Save,
-                        contentDescription = "Save file",
+                        contentDescription = t("Save file"),
                         tint = if (isDirty) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -404,7 +404,7 @@ private fun CodeEditorView(
                 Tab(
                     selected = activeTab == index,
                     onClick = { activeTab = index },
-                    text = { Text(label) },
+                    text = { Text(t(label)) },
                     icon = {
                         Icon(
                             when (label) {
@@ -424,8 +424,7 @@ private fun CodeEditorView(
             "Diff" -> {
                 if (diffLines.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "No unsaved changes to compare.",
+                        Text(t("No unsaved changes to compare."),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
@@ -542,7 +541,7 @@ private fun SingleNameDialog(
             ) { Text(confirmLabel) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(t("Cancel")) }
         }
     )
 }
