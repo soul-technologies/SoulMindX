@@ -22,6 +22,22 @@ object Lang {
 fun t(english: String): String = if (Lang.isArabic) Arabic[english] ?: english else english
 
 private val Arabic: Map<String, String> = mapOf(
+        "Telegram Bot Bridge" to "جسر تليجرام",
+        "Status" to "الحالة",
+        "Forwards authorized messages from Telegram to your active SoulMindX AI provider using encrypted bot tokens." to "بيودّي الرسائل المصرّح بها من تليجرام للمزوّد الشغال في سول مايند، بمفتاح بوت مشفّر.",
+        "Stop Bridge" to "اقفل الجسر",
+        "Start Bridge" to "شغّل الجسر",
+        "Verify Token" to "اتأكد من المفتاح",
+        "BotFather Token (stored encrypted)" to "مفتاح BotFather (متخزن مشفّر)",
+        "Allowed Chat IDs (comma-separated, recommended)" to "محادثات مسموح بها (أرقام بينهم فاصلة، مستحسن)",
+        "Bridge System Prompt" to "تعليمات الجسر",
+        "Auto-reply with active AI provider" to "يرد لوحده بالمزوّد الشغال",
+        "Save Telegram Settings" to "احفظ إعدادات تليجرام",
+        "Send Test Message" to "ابعت رسالة تجربة",
+        "Target numeric Chat ID" to "رقم المحادثة",
+        "Message text" to "نص الرسالة",
+        "Send" to "ابعت",
+        "Live Activity" to "النشاط الحالي",
         "Add a tool without rebuilding the app" to "ضيف أداة من غير ما تعيد بناء التطبيق",
         "Write the command the tool runs and use {name} for an argument, for example: echo {text}. " to "اكتب الأمر اللي الأداة بتنفذه واستخدم {name} مكان المتغير، مثلاً: echo {text}. ",
         "Every call still waits for your tap before it runs." to "وكل نداء لسه بيستنى موافقتك قبل ما يشتغل.",
