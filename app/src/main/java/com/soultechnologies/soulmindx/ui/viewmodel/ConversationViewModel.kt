@@ -242,6 +242,18 @@ class ConversationViewModel(
             // connection failure as if it were the model's fault.
             val loopback = baseUrl.contains("127.0.0.1") || baseUrl.contains("localhost") ||
                 baseUrl.contains("0.0.0.0")
+            val plainHttpLan = baseUrl.startsWith("http://") && !loopback
+            if (provider == ProviderKind.LOCAL_OLLAMA && plainHttpLan) {
+                repo.addMessage(
+                    sessionId = sessionId,
+                    role = MessageRole.ASSISTANT,
+                    text = "العنوان ده http على الشبكة المحلية، وأندرويد في البيلد ده بيمنع الاتصال غير " +
+                        "المشفّر. استخدم https، أو نفق (tunnel) بيفتح https، أو شغّل الموديل على الموبايل.",
+                    modelUsed = provider.badge(model),
+                    isError = true
+                )
+                return@launch
+            }
             if (provider == ProviderKind.LOCAL_OLLAMA && loopback) {
                 repo.addMessage(
                     sessionId = sessionId,
