@@ -16,6 +16,12 @@ import kotlinx.coroutines.flow.asStateFlow
  * (excluded from cloud backup and device transfer rules). Never logs key values.
  */
 class KeyVault(context: Context) {
+
+    /** True when the Keystore was unavailable and keys are sitting in plain preferences. */
+    @Volatile
+    var unencryptedFallback: Boolean = false
+        private set
+
     private val prefs: SharedPreferences = createEncryptedPrefs(context)
     private val _configuredProviders = MutableStateFlow(computeConfigured())
     val configuredProviders: StateFlow<Set<ProviderKind>> = _configuredProviders.asStateFlow()
@@ -103,6 +109,7 @@ class KeyVault(context: Context) {
                 )
             } catch (retryErr: Exception) {
                 AppLogger.error("KeyVault", "Keystore unavailable on this device; using private fallback prefs", retryErr)
+                unencryptedFallback = true
                 context.getSharedPreferences("${AppBranding.KEY_VAULT_PREFS}_fallback", Context.MODE_PRIVATE)
             }
         }
