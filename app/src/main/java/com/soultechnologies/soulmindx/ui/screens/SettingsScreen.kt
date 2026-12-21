@@ -74,11 +74,18 @@ import com.soultechnologies.soulmindx.ui.theme.accentColor
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
 import com.soultechnologies.soulmindx.core.AppLanguage
 import com.soultechnologies.soulmindx.ui.i18n.t
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     initialTab: Int = 0,
+    initialProviderDialog: ProviderKind? = null,
     modifier: Modifier = Modifier
 ) {
     val tabs = listOf(t("Providers"), t("Memory"), t("Agents"), t("Appearance"), t("Security"), t("About"), t("Reminders")).map { t(it) }
@@ -136,7 +143,7 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val configured by viewModel.configuredProviders.collectAsStateWithLifecycle()
     val testState by viewModel.testState.collectAsStateWithLifecycle()
-    var editingKind by remember { mutableStateOf<ProviderKind?>(null) }
+    var editingKind by remember { mutableStateOf(initialProviderDialog) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -216,11 +223,36 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
             mutableStateOf(viewModel.getStoredModel(kind).ifBlank { kind.defaultModel })
         }
 
-        AlertDialog(
+        Dialog(
             onDismissRequest = { editingKind = null },
-            title = { Text(kind.displayName) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            // A solid panel on a scrim. The platform dialog window can come up transparent under
+            // this app's theme, which let the provider list show through the fields.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.62f))
+                    .padding(horizontal = 20.dp, vertical = 32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    shape = MaterialTheme.shapes.large,
+                    tonalElevation = 6.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 620.dp)
+                ) {
+                    Column(modifier = Modifier.padding(20.dp)) {
+                        Text(kind.displayName, style = MaterialTheme.typography.titleLarge)
+                        Spacer(Modifier.height(12.dp))
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                     if (kind.requiresApiKey) {
                         OutlinedTextField(
                             value = key,
@@ -273,18 +305,24 @@ private fun ProvidersSettingsTab(viewModel: SettingsViewModel) {
                             else MaterialTheme.colorScheme.error
                         )
                     }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextButton(onClick = { editingKind = null }) { Text(t("Cancel")) }
+                            Spacer(Modifier.width(8.dp))
+                            Button(onClick = {
+                                viewModel.saveProviderConfig(kind, key, baseUrl, model, setActive = true)
+                                editingKind = null
+                            }) { Text(t("Save & Use")) }
+                        }
+                    }
                 }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.saveProviderConfig(kind, key, baseUrl, model, setActive = true)
-                    editingKind = null
-                }) { Text(t("Save & Use")) }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingKind = null }) { Text(t("Cancel")) }
             }
-        )
+        }
     }
 }
 
