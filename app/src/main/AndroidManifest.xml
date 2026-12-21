@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- The live call: his voice goes up, the answer comes back as audio. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- WorkManager promotes the model download to a foreground service; without this the
+         download throws SecurityException on Android 10 and every model download fails. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!-- In-app updates: the app downloads its own release and hands it to the installer. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
