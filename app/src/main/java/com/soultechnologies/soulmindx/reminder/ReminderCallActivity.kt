@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.reminder
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.os.Build
 import android.os.Bundle
@@ -66,6 +67,9 @@ class ReminderCallActivity : ComponentActivity() {
 
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle()
+            // Set here as well as in the Application: a call opened by the alarm can draw before
+            // the app-level collector has read the stored language, and the screen flashed Arabic.
+            com.soultechnologies.soulmindx.ui.i18n.Lang.current = settings.language
             SoulMindXTheme(themeMode = settings.themeMode, palette = settings.palette) {
                 var answered by remember { mutableStateOf(false) }
                 var note by remember { mutableStateOf("") }
@@ -74,7 +78,7 @@ class ReminderCallActivity : ComponentActivity() {
                         answered = true
                         container.speech.speak(reminder.title)
                         val why = container.speech.lastNote
-                        note = why.ifBlank { "سول مايند بيقول التذكير دلوقتي" }
+                        note = why.ifBlank { t("SoulMindX is reading the reminder now") }
                     }
                 }
                 LaunchedEffect(Unit) {
@@ -133,7 +137,7 @@ private fun ReminderCallScreen(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "SoulMindX · مكالمة تذكير",
+                text = t("SoulMindX · reminder call"),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -180,7 +184,7 @@ private fun ReminderCallScreen(
                 ) {
                     Icon(Icons.Default.Call, contentDescription = null)
                     Spacer(Modifier.size(10.dp))
-                    Text("رد", style = MaterialTheme.typography.titleMedium)
+                    Text(t("Answer"), style = MaterialTheme.typography.titleMedium)
                 }
                 Spacer(Modifier.height(12.dp))
             }
@@ -192,7 +196,7 @@ private fun ReminderCallScreen(
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = null)
                 Spacer(Modifier.size(10.dp))
-                Text("فكّرني تاني بعد ١٠ دقايق", style = MaterialTheme.typography.titleMedium)
+                Text(t("Remind me again in 10 minutes"), style = MaterialTheme.typography.titleMedium)
             }
             Spacer(Modifier.height(12.dp))
             OutlinedButton(
@@ -206,7 +210,7 @@ private fun ReminderCallScreen(
             ) {
                 Icon(Icons.Default.CallEnd, contentDescription = null)
                 Spacer(Modifier.size(10.dp))
-                Text("اقفل", style = MaterialTheme.typography.titleMedium)
+                Text(t("End"), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
