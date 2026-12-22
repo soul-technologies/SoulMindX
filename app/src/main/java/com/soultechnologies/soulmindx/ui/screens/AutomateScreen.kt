@@ -128,7 +128,7 @@ fun AutomateScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(auto.title, style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                "${auto.frequency} • ${targetKind.name} • ${auto.lastStatus}",
+                                                tf("%s • %s • %s", t(auto.frequency.name), t(targetKind.name), auto.lastStatus),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
