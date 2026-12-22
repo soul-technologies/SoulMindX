@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.soultechnologies.soulmindx.integrations.mcp.McpTool
+import com.soultechnologies.soulmindx.integrations.mcp.mcpStatusLabel
 import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
 
 @Composable
@@ -110,7 +112,7 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    "${server.lastStatus}${if (server.lastServerInfo.isNotBlank()) " • ${server.lastServerInfo}" else ""}",
+                                    "${mcpStatusLabel(server.lastStatus)}${if (server.lastServerInfo.isNotBlank()) " • ${server.lastServerInfo}" else ""}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = if (server.lastStatus.startsWith("Connected")) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.onSurfaceVariant
@@ -204,9 +206,9 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                         showAdd = false
                     },
                     enabled = name.isNotBlank() && url.isNotBlank()
-                ) { Text("Save") }
+                ) { Text(t("Save")) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(t("Cancel")) } }
         )
     }
 
@@ -236,9 +238,9 @@ fun McpTab(viewModel: IntegrationsViewModel) {
                 Button(onClick = {
                     viewModel.callMcpTool(tool, argsJson)
                     activeTool = null
-                }) { Text("Run") }
+                }) { Text(t("Run")) }
             },
-            dismissButton = { TextButton(onClick = { activeTool = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { activeTool = null }) { Text(t("Cancel")) } }
         )
     }
 }
