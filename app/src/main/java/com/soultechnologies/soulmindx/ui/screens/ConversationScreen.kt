@@ -120,7 +120,9 @@ fun ConversationScreen(
     val activeProject = projects.firstOrNull { it.id == settings.activeProjectId }
     val activeSession = sessions.firstOrNull { it.id == selectedSessionId }
 
-    LaunchedEffect(messages.size, streamState.text.length) {
+    // Keyed on the number of messages, not on the text length: keying it on every delta restarted
+    // the scroll animation once per token, which is what made a long answer crawl.
+    LaunchedEffect(messages.size, streamState.isStreaming) {
         if (messages.isNotEmpty() || streamState.isStreaming) {
             val target = (messages.size - 1 + if (streamState.isStreaming) 1 else 0).coerceAtLeast(0)
             listState.animateScrollToItem(target)
@@ -286,7 +288,7 @@ fun ConversationScreen(
                             // The chip reads in his language; the English mode name stays visible
                             // in Settings, where the same agent is listed with its description.
                             Text(
-                                if (heavyOnPhone) "${t(agent.name)} · تقيل على الموبايل" else t(agent.name),
+                                if (heavyOnPhone) tf("%s · heavy on the phone", t(agent.name)) else t(agent.name),
                                 maxLines = 1
                             )
                         },
