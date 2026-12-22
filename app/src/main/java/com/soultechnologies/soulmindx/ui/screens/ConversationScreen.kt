@@ -602,8 +602,15 @@ private fun ConversationEmptyState(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
+                            // In Arabic the column sits on the right, so the dark end has to be
+                            // there too; a fixed left-to-right gradient put the text on the
+                            // transparent side and it disappeared into the picture.
                             Brush.horizontalGradient(
-                                listOf(Color(0xE6121215), Color(0x99121215), Color.Transparent)
+                                if (com.soultechnologies.soulmindx.ui.i18n.Lang.isArabic) {
+                                    listOf(Color.Transparent, Color(0x99121215), Color(0xE6121215))
+                                } else {
+                                    listOf(Color(0xE6121215), Color(0x99121215), Color.Transparent)
+                                }
                             )
                         )
                 )
