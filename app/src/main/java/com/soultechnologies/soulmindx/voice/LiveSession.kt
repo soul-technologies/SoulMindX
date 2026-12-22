@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.voice
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.util.Base64
 import kotlinx.serialization.json.Json
@@ -63,7 +65,7 @@ class LiveSession(
 
     fun connect() {
         closedByUser = false
-        listener.onState(State.CONNECTING, "بفتح الاتصال بجوجل")
+        listener.onState(State.CONNECTING, t("Opening the connection to Google"))
         val url = "wss://generativelanguage.googleapis.com/ws/" +
             "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=$apiKey"
         socket = client.newWebSocket(
@@ -80,15 +82,15 @@ class LiveSession(
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     ready = false
                     if (closedByUser) {
-                        listener.onState(State.CLOSED, "المكالمة اتقفلت")
+                        listener.onState(State.CLOSED, t("The call is closed"))
                     } else {
-                        listener.onState(State.FAILED, t.message ?: "فشل الاتصال")
+                        listener.onState(State.FAILED, t.message ?: t("The connection failed"))
                     }
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                     ready = false
-                    if (!closedByUser) listener.onState(State.CLOSED, "جوجل قفلت الاتصال ($code)")
+                    if (!closedByUser) listener.onState(State.CLOSED, tf("Google closed the connection (%s)", code.toString()))
                 }
             }
         )
@@ -162,14 +164,14 @@ class LiveSession(
         val root = runCatching { json.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
         if (root.containsKey("setupComplete")) {
             ready = true
-            listener.onState(State.READY, "متصل · الصوت بيتبعت لجوجل")
+            listener.onState(State.READY, t("Connected · the audio is going to Google"))
         }
         root["goAway"]?.let { away ->
             val left = away.jsonObject["timeLeft"]?.jsonPrimitive?.contentOrNull.orEmpty()
             ready = false
             listener.onState(
                 State.RECONNECTING,
-                "جوجل هتقفل الاتصال" + if (left.isBlank()) "" else " بعد $left"
+                t("Google is about to close the connection") + if (left.isBlank()) "" else tf(" in %s", left)
             )
             reconnect()
         }
