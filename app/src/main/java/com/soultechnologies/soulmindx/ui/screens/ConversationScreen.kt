@@ -573,10 +573,10 @@ private fun ConversationEmptyState(
         )
     } else {
         listOf(
-            t("Summarize the trade-offs between Room and DataStore"),
+            t("Summarise this in a few lines"),
+            t("Write a short message for me"),
             t("Draft a concise release changelog for v1.0"),
-            t("Compare SSE streaming vs WebSockets on Android"),
-            t("Plan a focused 2-hour coding sprint")
+            t("Compare SSE streaming vs WebSockets on Android")
         )
     }
 
