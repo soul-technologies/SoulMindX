@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.integrations.mcp
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
@@ -79,6 +81,17 @@ data class McpConnectResult(
  * Real Model Context Protocol (MCP) JSON-RPC 2.0 client over Streamable HTTP / SSE.
  * Enforces HTTPS except on loopback addresses matching network_security_config.xml.
  */
+/**
+ * The stored status stays English: the screen colours a server by it and the value is persisted.
+ * This turns it into the line a person reads, in the language they picked.
+ */
+fun mcpStatusLabel(status: String): String = when {
+    status == "Not connected" -> t("Not connected")
+    status.startsWith("Connected • ") -> tf("Connected • %s", status.removePrefix("Connected • "))
+    status.startsWith("Error: ") -> tf("Error: %s", status.removePrefix("Error: "))
+    else -> status
+}
+
 class McpClient(private val httpClient: OkHttpClient) {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
