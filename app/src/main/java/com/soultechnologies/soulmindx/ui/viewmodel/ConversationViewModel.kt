@@ -15,6 +15,7 @@ import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
 import com.soultechnologies.soulmindx.core.ReplyLanguage
+import com.soultechnologies.soulmindx.ai.LocalToolSelection
 import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.core.ToolActivity
 import com.soultechnologies.soulmindx.data.db.ChatAgentEntity
@@ -362,7 +363,9 @@ class ConversationViewModel(
                     systemPrompt = systemPrompt,
                     messages = history
                 ),
-                registry
+                registry,
+                toolOrder = if (provider == ProviderKind.ON_DEVICE) localToolOrder() else emptyList(),
+                toolLimit = if (provider == ProviderKind.ON_DEVICE) LocalToolSelection.LIMIT else Int.MAX_VALUE
             ).collect { event ->
                 when (event) {
                     is ChatEvent.Text -> {
@@ -443,7 +446,9 @@ class ConversationViewModel(
                                 systemPrompt = systemPrompt + "\n" + ReplyLanguage.retryNote(text),
                                 messages = history
                             ),
-                            registry
+                            registry,
+                            toolOrder = if (provider == ProviderKind.ON_DEVICE) localToolOrder() else emptyList(),
+                            toolLimit = if (provider == ProviderKind.ON_DEVICE) LocalToolSelection.LIMIT else Int.MAX_VALUE
                         ).collect { event ->
                             when (event) {
                                 is ChatEvent.Text -> {
@@ -570,6 +575,10 @@ class ConversationViewModel(
         AppLogger.info("ConversationViewModel", "Cleared $kind ViewModel")
         super.onCleared()
     }
+
+    /** The order the on-device model is given its eight tools in: what he asks a phone for. */
+    private fun localToolOrder(): List<String> =
+        if (kind == ConversationKind.CODE) LocalToolSelection.codeOrder() else LocalToolSelection.chatOrder()
 
     /** The speed of the run that just finished, for the reply card. Cloud runs report nothing. */
     private fun localSpeed(provider: ProviderKind): Double =
