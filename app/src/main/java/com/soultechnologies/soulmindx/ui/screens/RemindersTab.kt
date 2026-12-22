@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.arMinutes
 
 import android.Manifest
 import android.content.Intent
@@ -200,7 +201,7 @@ private fun ReminderRow(reminder: Reminder, onDelete: () -> Unit) {
                 Text(reminder.title, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     reminder.timeLabel() + " · " + reminder.mode.arabic + " · باقي " +
-                        reminder.minutesLeft() + " دقيقة",
+                        arMinutes(reminder.minutesLeft()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
