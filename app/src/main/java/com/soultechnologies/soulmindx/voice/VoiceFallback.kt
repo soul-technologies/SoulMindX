@@ -15,6 +15,9 @@ import com.soultechnologies.soulmindx.ai.ChatEvent
 import com.soultechnologies.soulmindx.ai.ToolRegistry
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.ui.i18n.ar
+import com.soultechnologies.soulmindx.ui.i18n.t
+import com.soultechnologies.soulmindx.ui.i18n.tf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,7 +48,12 @@ class VoiceFallback(
     /** Called when listening has stopped for good: the reason, and the call needs his tap. */
     private val onStopped: (String) -> Unit = {},
     /** Called just before the microphone opens: the screen drops the keyboard and the caret. */
-    private val onBeforeListen: () -> Unit = {}
+    private val onBeforeListen: () -> Unit = {},
+    /**
+     * What the recogniser refused and which language it listens in instead. The call screen keeps
+     * this line until a listen succeeds in the language he chose, so the step-down is never silent.
+     */
+    private val onLanguageNote: (String) -> Unit = {}
 ) {
 
     private val main = Handler(Looper.getMainLooper())
@@ -62,6 +70,15 @@ class VoiceFallback(
     private var lastAsked = ""
     /** One re-listen is allowed when the text came back in the wrong script. */
     private var scriptRetried = false
+    /** The last words that came back, so the spoken cover word matches the language he speaks. */
+    private var lastHeard = ""
+
+    /**
+     * The persona he made active. The call path had none at all, so the voice he picked and the
+     * persona he wrote were both ignored on the path he actually uses.
+     */
+    @Volatile
+    private var personaPrompt = ""
 
     /**
      * The tag the recogniser is asked for: his choice from Settings or the call screen, and the
@@ -73,10 +90,7 @@ class VoiceFallback(
         val chosen = runCatching {
             com.soultechnologies.soulmindx.core.AppLanguage.valueOf(settings.recognitionLanguage)
         }.getOrNull() ?: settings.language
-        return when (chosen) {
-            com.soultechnologies.soulmindx.core.AppLanguage.ARABIC -> "ar-EG"
-            else -> "en-US"
-        }
+        return CallPrompt.recogniserTag(chosen == com.soultechnologies.soulmindx.core.AppLanguage.ARABIC)
     }
     private var focusWaits = 0
     /** The last error code the service gave, and the language we asked it for: both go in the
@@ -91,7 +105,7 @@ class VoiceFallback(
     fun start() {
         stopped = false
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            val message = "الموبايل ده مفيهوش خدمة تعرف على الكلام متسطبة، فمش هينفع يسمعك في المسار ده."
+            val message = t("This phone has no speech recognition service installed, so it cannot hear you on this path.")
             onError(message)
             onStopped(message)
             return
@@ -101,29 +115,63 @@ class VoiceFallback(
         if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31 &&
             !SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
         ) {
-            val message = "التعرف على الكلام أوفلاين مش متاح على الموبايل ده: مفيش باك عربي متحمّل " +
-                "لخدمة الكلام. جرّب مسار صوت الموبايل بالنت، أو المكالمة المباشرة."
+            val message = t("Offline speech recognition is not available on this phone: there is no downloaded language pack for the speech service. Try the phone-voice path with a network, or the live call.")
             onError(message)
             onStopped(message)
             return
         }
         listening = true
+        loadPersona()
         // Which engine is answering is on screen, because "on the phone" and "in the cloud" are
         // different promises: one works offline and costs nothing, the other needs a key.
         val settings = container.settings.settings.value
         val where = if (settings.activeProviderKind == ProviderKind.ON_DEVICE) {
-            "الموديل على الموبايل"
+            t("the model on the phone")
         } else {
-            "الموديل السحابي"
+            t("the cloud model")
         }
         onState(
             if (offlineOnly) {
-                "أوفلاين · التعرف على الكلام على الموبايل (محتاج عربي أوفلاين متحمّل)"
+                t("Offline · speech recognition on the phone (needs a downloaded offline model)")
             } else {
-                "$where · ${settings.activeModel}"
+                tf("%s · %s", where, settings.activeModel)
             }
         )
         listen()
+    }
+
+    /**
+     * Reads the active persona once, when the call starts. A miss here is not fatal: the call
+     * still answers, it just answers as the plain assistant.
+     */
+    private fun loadPersona() {
+        scope.launch {
+            runCatching {
+                val id = container.settings.settings.value.activeProfileId.ifBlank { "agent-general" }
+                container.repository.agentById(id)
+            }.getOrNull()?.let { agent ->
+                personaPrompt = "${agent.name}: ${agent.instructions}"
+            }
+        }
+    }
+
+    /**
+     * Feeds the "Follow what I speak" switch. Nothing ever wrote the detected language, so the
+     * status line under that switch described behaviour that did not exist.
+     */
+    private fun noteSpokenLanguage(text: String) {
+        if (text.isBlank()) return
+        val settings = container.settings.settings.value
+        if (settings.languageMode != com.soultechnologies.soulmindx.core.LanguageMode.AUTO) return
+        // Fewer than three letters is a cough or an "ok", not a language: it must not flip the line.
+        if (text.count { it.isLetter() } < 3) return
+        val picked = if (CallPrompt.spokenIsArabic(text)) {
+            com.soultechnologies.soulmindx.core.AppLanguage.ARABIC
+        } else {
+            com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH
+        }
+        if (settings.detectedLanguage == picked.name) return
+        scope.launch { runCatching { container.settings.updateDetectedLanguage(picked) } }
     }
 
     /** He switched the listening language on the call screen: the next listen uses it. */
@@ -162,7 +210,7 @@ class VoiceFallback(
                 context, android.Manifest.permission.RECORD_AUDIO
             ) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
-            stopWith("إذن الميكروفون مش ممنوح دلوقتي. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
+            stopWith(t("The microphone permission is not granted right now. Allow the microphone in the app settings and try again."))
             return
         }
         // A speech service can refuse while our activity is not the one in front - a dialog, the
@@ -186,7 +234,7 @@ class VoiceFallback(
         // open keyboard holds that focus. Both go before the microphone opens.
         clearKeyboardAndFocus()
         val fresh = ensureRecognizer()
-        onState("بسمع… اتكلم")
+        onState(t("Listening… talk"))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             // The language steps down when the service refuses it: ar-EG first, then the phone's
@@ -212,7 +260,7 @@ class VoiceFallback(
             }
         }
         val start = { runCatching { recognizer?.startListening(intent) }
-            .onFailure { onError("مش قادر أشغّل الميكروفون: ${it.message}") } }
+            .onFailure { onError(tf("I cannot start the microphone: %s", it.message.orEmpty())) } }
         if (fresh) {
             // A just-created recogniser is not bound to its service yet, and a start that lands
             // in that window is refused as a client error. Give the binding a moment.
@@ -284,11 +332,11 @@ class VoiceFallback(
     }
 
     private val listener = object : RecognitionListener {
-        override fun onReadyForSpeech(params: Bundle?) = onState("بسمع… اتكلم")
+        override fun onReadyForSpeech(params: Bundle?) = onState(t("Listening… talk"))
         override fun onBeginningOfSpeech() = Unit
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
-        override fun onEndOfSpeech() = onState("بفهم اللي قلته…")
+        override fun onEndOfSpeech() = onState(t("Working out what you said…"))
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
 
         override fun onPartialResults(partialResults: Bundle?) {
@@ -305,6 +353,10 @@ class VoiceFallback(
                 ?.firstOrNull()
                 .orEmpty()
             noteScriptMismatch(text)
+            // It listened in the language he chose: the step-down note is no longer true.
+            if (languageAttempt == 0) onLanguageNote("")
+            lastHeard = text
+            noteSpokenLanguage(text)
             if (text.isBlank()) {
                 listen()
             } else {
@@ -321,11 +373,11 @@ class VoiceFallback(
                 SpeechRecognizer.ERROR_NO_MATCH,
                 SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> {
                     retries = 0
-                    onState("مسمعتش حاجة، بسمع تاني")
+                    onState(t("I did not hear anything, listening again"))
                     relisten(400)
                 }
                 SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
-                    stopWith("إذن الميكروفون مش ممنوح، فمفيش صوت داخل. اسمح بالميكروفون من إعدادات التطبيق وجرّب تاني.")
+                    stopWith(t("The microphone permission is not granted, so no sound comes in. Allow the microphone in the app settings and try again."))
                 SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED,
                 SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> stepDownLanguage()
                 SpeechRecognizer.ERROR_CLIENT -> {
@@ -335,24 +387,21 @@ class VoiceFallback(
                         stepDownLanguage()
                     } else {
                         retryOrStop(
-                            "خدمة التعرف على الكلام متسطبة بس رفضت الطلب. اتأكد إن تطبيق جوجل مش متقفّل " +
-                                "وإن خدمة الكلام شغالة: إعدادات أندرويد ← Apps ← Google ← شيل الوقف، " +
-                                "وبعدها System ← Languages & input ← Voice input. " +
-                                "وتقدر تكتب رسالتك تحت بدل ما تتكلم، والمكالمة هتكمل عادي."
+                            t("The speech recognition service is installed but refused the request. Make sure the Google app is not disabled and that voice services are running: Android Settings → Apps → Google → remove the disable, then System → Languages & input → Voice input. You can also type your message below instead of talking, and the call carries on.")
                         )
                     }
                 }
                 SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
-                    retryOrStop("خدمة التعرف على الكلام مشغولة بتطبيق تاني.")
+                    retryOrStop(t("The speech recognition service is busy with another app."))
                 SpeechRecognizer.ERROR_NETWORK,
                 SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
-                    retryOrStop("التعرف على الكلام محتاج نت في المسار ده والنت مش راضي يستجيب.")
+                    retryOrStop(t("Speech recognition needs a network on this path and the network is not responding."))
                 SpeechRecognizer.ERROR_AUDIO ->
-                    retryOrStop("الميكروفون مش بيوصل صوت للخدمة. اقفل أي تطبيق تاني بيستخدم الميكروفون وجرّب تاني.")
+                    retryOrStop(t("The microphone is not delivering sound to the service. Close any other app using the microphone and try again."))
                 SpeechRecognizer.ERROR_SERVER ->
-                    retryOrStop("خدمة التعرف على الكلام رجّعت خطأ من عندها.")
+                    retryOrStop(t("The speech recognition service returned an error on its side."))
                 else ->
-                    retryOrStop("التعرف على الكلام وقف بخطأ ($error).")
+                    retryOrStop(tf("Speech recognition stopped with error %s.", error.toString()))
             }
         }
     }
@@ -376,7 +425,7 @@ class VoiceFallback(
 
     private fun answer(text: String) {
         listening = false
-        onState("بفكر…")
+        onState(t("Thinking…"))
         // A local model can take several seconds per sentence, and a silent line feels broken.
         // One short word in his chosen voice covers the wait; it never touches the listening loop
         // and it is cut the moment the real reply starts speaking.
@@ -384,22 +433,30 @@ class VoiceFallback(
         history += AiPromptMessage(MessageRole.USER, text)
         val settings = container.settings.settings.value
         val provider = settings.activeProviderKind
+        // Which language this turn answers in is decided from the words that came back from the
+        // recogniser, not from the app's language: "hello hello" with the app in Arabic used to be
+        // answered in Arabic. The rule comes last, after everything else, so nothing above it can
+        // overrule it.
+        val spokenRule = CallPrompt.answerRule(text)
         val config = AiRequestConfig(
             kind = provider,
             baseUrl = settings.customBaseUrl,
             model = settings.activeModel,
             apiKey = container.keyVault.getApiKey(provider),
-            // The answer follows the language he actually spoke: the recogniser decides that, and
-            // a fixed rule here made an English question come back in Arabic.
-            // The dialect is stated, not left to the model: the same prompt without this line
-            // came back in Fusha on his phone, and he has told the app more than once that he
-            // speaks Egyptian and does not want MSA.
-            systemPrompt = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. " +
-                "رد بلغة رسالة المستخدم زي ما هي، ومتترجمش ردك. " +
-                "ولو ردك بالعربي: اتكلم بالعامية المصرية بس، وممنوع الفصحى خالص، " +
-                "وممنوع الشرح بالفصحى ولا كلمة فصحى في أول الرد. " +
-                "خلي الرد جملة أو جملتين قصيرتين، لأن الرد بيتقرا بصوت مسموع في مكالمة.",
-            messages = history.takeLast(20)
+            systemPrompt = buildString {
+                append("You are SoulMindX, Ahmed Adel's assistant from Soul Technologies. ")
+                append("Never translate your own answer. ")
+                append("Keep the reply to one or two short sentences: it is read aloud in a call. ")
+                if (personaPrompt.isNotBlank()) {
+                    append("Persona (tone and content, never the language rule after it): ")
+                    append(personaPrompt)
+                    append(". ")
+                }
+                // The language rule is last on purpose: on a small model the prompt's own
+                // language and the persona both push, and the rule has to outrank them.
+                append(spokenRule)
+            },
+            messages = history.takeLast(12)
         )
         // The reply is spoken as it is written, one finished sentence at a time, instead of
         // waiting for the last word of the whole answer. On a phone-sized model that is the
@@ -424,7 +481,7 @@ class VoiceFallback(
             container.speech.speak(next) { ok ->
                 main.post {
                     speaking = false
-                    if (!ok) onError(container.speech.lastNote.ifBlank { "الصوت مشتغلش" })
+                    if (!ok) onError(container.speech.lastNote.ifBlank { t("The voice did not run") })
                     pump()
                 }
             }
@@ -435,7 +492,7 @@ class VoiceFallback(
             if (unspoken.isBlank()) return
             var cut = -1
             for (i in unspoken.indices) {
-                if (unspoken[i] in ".!?؟\n") cut = i
+                if (unspoken[i] in ".!?\u061F\n") cut = i
             }
             val take = when {
                 cut >= 0 -> unspoken.substring(0, cut + 1)
@@ -472,12 +529,12 @@ class VoiceFallback(
             main.post {
                 val reply = builderText.toString().trim()
                 if (reply.isBlank()) {
-                    onError(failed ?: "مفيش رد من الموديل")
+                    onError(failed ?: t("No reply from the model"))
                     resumeListening()
                     return@post
                 }
                 history += AiPromptMessage(MessageRole.ASSISTANT, reply)
-                onState("برد بصوتك المختار")
+                onState(t("Answering in your chosen voice"))
                 finished = true
                 flushSentences(final = true)
                 pump()
@@ -503,23 +560,31 @@ class VoiceFallback(
             // the other language is the only thing that can still recover his actual words.
             scriptRetried = true
             onState(
-                if (asked.startsWith("en")) "سمعتك عربي، بجرّب أسمعك تاني بالإنجليزي"
-                else "سمعتك إنجليزي، بجرّب أسمعك تاني بالعربي"
+                if (asked.startsWith("en")) {
+                    t("I heard Arabic, trying to hear you again in English")
+                } else {
+                    t("I heard English, trying to hear you again in Arabic")
+                }
             )
             relisten(400)
             return
         }
-        onState(
-            if (asked.startsWith("en")) "التعرف سمعك عربي وأنت مختار إنجليزي، بدّل اللغة من فوق لو ده مش اللي قلته"
-            else "التعرف سمعك إنجليزي وأنت مختار عربي، بدّل اللغة من فوق لو ده مش اللي قلته"
-        )
+        val line = if (asked.startsWith("en")) {
+            t("The recogniser heard Arabic while you have English selected. Change the language above if that is not what you said.")
+        } else {
+            t("The recogniser heard English while you have Arabic selected. Change the language above if that is not what you said.")
+        }
+        onState(line)
+        onLanguageNote(line)
     }
 
     /** The one-word cover for a slow local model: spoken once, never chained, never resumable. */
     private val filler = Runnable {
         if (!stopped) {
-            onState("بفكر… ثانية واحدة")
-            runCatching { container.speech.speak("ثانية واحدة") }
+            // The cover word is spoken in the language he is speaking, not the interface language.
+            val arabic = CallPrompt.spokenIsArabic(lastHeard)
+            onState(t("Thinking… one second"))
+            runCatching { container.speech.speak(if (arabic) ar("ثانية واحدة") else "One second") }
         }
     }
 
@@ -527,32 +592,43 @@ class VoiceFallback(
     private fun retryOrStop(reason: String) {
         retries++
         if (retries > MAX_RETRIES) {
-            stopWith(reason + " وقفت المحاولة بعد $MAX_RETRIES مرات.")
+            stopWith(tf("%s I stopped trying after %s attempts.", reason, MAX_RETRIES.toString()))
             return
         }
         val wait = 1000L shl (retries - 1)
-        onState(reason + " بحاول تاني بعد ${wait / 1000} ثانية ($retries/$MAX_RETRIES)")
+        onState(tf("%s Trying again in %s seconds (%s/%s)", reason, (wait / 1000).toString(), retries.toString(), MAX_RETRIES.toString()))
         relisten(wait)
     }
 
-    /** Try the next language down; only a refusal at every step is a real failure. */
+    /**
+     * Try the next language down; only a refusal at every step is a real failure. Every step is
+     * announced twice: once in the moving status line, and once in the note that stays on the
+     * call screen, because a language that changes under him is exactly what he objects to.
+     */
     private fun stepDownLanguage() {
         if (languageAttempt < 2) {
+            val refused = languageAsked
             languageAttempt++
-            onState(
-                when (languageAttempt) {
-                    1 -> "خدمة الكلام مش بتعرف عربي، بجرّب لغة الموبايل"
-                    else -> "بجرّب من غير تحديد لغة"
-                }
-            )
+            val note = when (CallPrompt.stepDownLevel(languageAttempt)) {
+                CallPrompt.StepDown.PHONE_LANGUAGE -> tf(
+                    "The recogniser refused %s, so it is listening in the phone's own language now. What it hears is not in the language you chose.",
+                    refused
+                )
+                CallPrompt.StepDown.SERVICE_PICK -> tf(
+                    "The recogniser refused %s and the phone's language too, so it is listening in whatever language it picks.",
+                    refused
+                )
+            }
+            onLanguageNote(note)
+            onState(note)
             relisten(400)
         } else {
-            retryOrStop("خدمة التعرف على الكلام رفضت اللغة اللي طلبتها.")
+            retryOrStop(t("The speech recognition service refused the language you asked for."))
         }
     }
 
-    private fun stopWith(reason: String) {
-        val reason = reason + diagnostic()
+    private fun stopWith(rawReason: String) {
+        val reason = rawReason + diagnostic()
         listening = false
         runCatching { recognizer?.cancel() }
         onError(reason)
@@ -599,11 +675,13 @@ class VoiceFallback(
          * Android's own voice input, as a last resort: a phone whose in-app recogniser refuses
          * still has the system's voice entry, so a refusal is never a dead end on the call screen.
          */
-        fun systemVoiceIntent(): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        fun systemVoiceIntent(
+            languageTag: String = CallPrompt.recogniserTag(arabic = true)
+        ): Intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ar-EG")
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم وأنا هسمعك")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, t("Talk and I will listen"))
         }
     }
 
