@@ -45,6 +45,16 @@ fun arMinutes(n: Long): String = when {
     else -> "$n دقيقة"
 }
 
+/**
+ * A Latin value inside an Arabic sentence, wrapped so the sentence does not reorder around it.
+ *
+ * A status line is built as "الحالة: " + the status, and with a name, a path or a version in the
+ * middle the two directions fight: the value jumps to the wrong end and the sentence reads
+ * backwards. U+2068 FIRST STRONG ISOLATE and U+2069 POP DIRECTIONAL ISOLATE keep the value in its
+ * own island, in its own direction, where it belongs.
+ */
+fun iso(value: String): String = "\u2068" + value + "\u2069"
+
 private val Arabic: Map<String, String> = mapOf(
         "Device Runtime Status" to "حالة تشغيل الموبايل",
         "Refresh status" to "حدّث الحالة",
@@ -536,4 +546,5 @@ private val Arabic: Map<String, String> = mapOf(
         "Summarise this in a few lines" to "لخّص ده في كام سطر",
         "Write a short message for me" to "اكتب لي رسالة قصيرة",
         "A model is a .gguf file you put on the phone yourself. The app does not download one for you, so the storage and the data stay yours." to "الموديل ملف .gguf بتجيبه انت على الموبايل. التطبيق مش بينزّله لك، فالتخزين والبيانات بتفضل بتاعتك.",
+        "Coding inside " to "بتكتب كود جوّه ",
 )
