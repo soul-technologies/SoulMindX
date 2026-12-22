@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -137,7 +138,7 @@ fun WorkspaceScreen(
                     style = MaterialTheme.typography.headlineSmall
                 )
                 Text(
-                    text = "${files.count { !it.isDirectory }} files • ${formatBytes(sizeBytes)}",
+                    text = tf("%s files • %s", files.count { !it.isDirectory }, formatBytes(sizeBytes)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -270,7 +271,7 @@ fun WorkspaceScreen(
                             IconButton(onClick = { entryToDelete = entry }) {
                                 Icon(
                                     Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete ${entry.name}",
+                                    contentDescription = tf("Delete %s", entry.name),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
@@ -320,8 +321,8 @@ fun WorkspaceScreen(
     entryToDelete?.let { entry ->
         AlertDialog(
             onDismissRequest = { entryToDelete = null },
-            title = { Text("Delete ${entry.name}?") },
-            text = { Text("This removes `${entry.relativePath}` from the private workspace.") },
+            title = { Text(tf("Delete %s?", entry.name)) },
+            text = { Text(tf("This removes `%s` from the private workspace.", entry.relativePath)) },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteEntry(entry)
@@ -375,7 +376,7 @@ private fun CodeEditorView(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "${content.lines().size} lines${if (isSaving) " • Saving…" else ""}",
+                        text = tf("%s lines", content.lines().size) + (if (isSaving) " • " + t("Saving…") else ""),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
