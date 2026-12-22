@@ -208,24 +208,58 @@ reminder_call_result() {
   echo "::notice title=proof::$line" 2>/dev/null || true
   echo "$line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 }
-if [ -n "$REMINDER_ID" ]; then
-  # run-as, because the activity is not exported: adb shell on its own is refused with a
-  # permission denial, which is why the call screen never appeared the first time.
-  adb shell run-as "$PKG" am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > "$OUT/reminder-call-start.txt" 2>&1
-  IN_FRONT=no
-  for i in $(seq 1 15); do
-    if adb shell dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*ReminderCallActivity"; then
-      IN_FRONT=yes
-      break
-    fi
+# The diagnostic: one line per command, no newlines, so a failing run says why in the proof
+# summary itself instead of in an artifact nobody can open without a token.
+oneline() { tr '\n' ' ' | tr -s ' ' | cut -c1-140; }
+resumed_activity() {
+  adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | tr -d '\r' | tr -s ' ' | cut -c1-170
+}
+call_in_front() {
+  adb shell dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*ReminderCallActivity"
+}
+wait_for_call_screen() {
+  local n=0
+  while [ "$n" -lt 15 ]; do
+    call_in_front && return 0
+    n=$((n+1))
     sleep 1
   done
-  adb exec-out screencap -p > "$OUT/reminder-call.png" 2>/dev/null || true
+  return 1
+}
+AM_AS_APP="not tried"
+AM_ROOT="not tried"
+AM_AFTER_ROOT="not tried"
+if [ -n "$REMINDER_ID" ]; then
+  # Attempt 1: from the app's own uid. The activity is not exported, so a plain adb shell start
+  # is refused with a permission denial, which is why the call screen never appeared at first.
+  AM_AS_APP="$(adb shell run-as "$PKG" am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" 2>&1 | oneline)"
+  echo "am(run-as): $AM_AS_APP" >> "$OUT/reminder-call-start.txt"
+  if ! wait_for_call_screen; then
+    # Attempt 2: the proof runs on a google_apis image, so adbd can restart as root and root is
+    # not subject to the exported check. Refused on an image that cannot root, which is harmless.
+    AM_ROOT="$(adb root 2>&1 | oneline)"
+    adb wait-for-device
+    sleep 2
+    AM_AFTER_ROOT="$(adb shell am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" 2>&1 | oneline)"
+    echo "adb root: $AM_ROOT" >> "$OUT/reminder-call-start.txt"
+    echo "am(root): $AM_AFTER_ROOT" >> "$OUT/reminder-call-start.txt"
+  fi
+  IN_FRONT=no
+  wait_for_call_screen && IN_FRONT=yes
+  RESUMED="$(resumed_activity)"
+  echo "resumed: $RESUMED" >> "$OUT/reminder-call-start.txt"
+  # The capture only becomes reminder-call.png when the call screen is the thing in front. The
+  # workflow attaches every evidence/*.png to the newest release, so a screenshot of whatever
+  # happened to be open would be published as if it showed the call - which is exactly what went
+  # wrong on 1.3.13.
+  adb exec-out screencap -p > /tmp/reminder-call-raw.png 2>/dev/null || true
   if [ "$IN_FRONT" = "yes" ]; then
+    mv /tmp/reminder-call-raw.png "$OUT/reminder-call.png" 2>/dev/null || true
     reminder_call_result "RESULT reminder_call_screen :: PASS the call screen is in front, captured reminder-call.png for reminder $REMINDER_ID"
   else
+    rm -f /tmp/reminder-call-raw.png "$OUT/reminder-call.png"
     fail=1
-    reminder_call_result "RESULT reminder_call_screen :: FAIL the call screen never came to the front, see reminder-call-start.txt"
+    reminder_call_result "RESULT reminder_call_screen :: FAIL the call screen never came to the front | am(run-as): $AM_AS_APP | adb root: $AM_ROOT | am(root): $AM_AFTER_ROOT | resumed: $RESUMED"
   fi
   adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 else
