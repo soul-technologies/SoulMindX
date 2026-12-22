@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.core
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import kotlinx.serialization.Serializable
 
@@ -12,7 +14,11 @@ enum class MessageRole { SYSTEM, USER, ASSISTANT, TOOL }
 enum class PermissionMode(val label: String, val summary: String) {
     READ_ONLY("Read only", "Look and suggest. Nothing that writes or runs ever executes."),
     CONFIRM_RISKY("Ask me", "Every tool action stops and waits for your tap before it runs."),
-    FULL_AUTO("Full auto", "Run tool actions without asking. Only for a session you are watching.")
+    FULL_AUTO("Full auto", "Run tool actions without asking. Only for a session you are watching.");
+
+    /** The menu a person reads. The English pair stays for logs and the proofs. */
+    val displayLabel: String get() = t(label)
+    val displaySummary: String get() = t(summary)
 }
 
 @Serializable
@@ -145,7 +151,7 @@ data class AppSettings(
     val memoryEnabledForCode: Boolean = true,
     val streamingEnabled: Boolean = true,
     val appLockEnabled: Boolean = false,
-    val language: AppLanguage = AppLanguage.ENGLISH,
+    val language: AppLanguage = AppLanguage.ARABIC,
     /**
      * The language the recogniser is asked for, and nothing else: the reply still follows what he
      * actually said. Empty means "follow the app language", which is the default until he picks.
