@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.viewmodel
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -240,7 +241,7 @@ class ConversationViewModel(
                 when (decision) {
                     com.soultechnologies.soulmindx.ai.ApprovalDecision.APPROVED -> {
                         val result = runCatching { command.run() }.getOrElse {
-                            "مش قادر أنفذ الطلب: ${it.message ?: "خطأ غير معروف"}."
+                            tf("I cannot carry out the request: %s", it.message ?: t("unknown error"))
                         }
                         repo.addMessage(
                             sessionId, MessageRole.ASSISTANT, result,
@@ -251,7 +252,7 @@ class ConversationViewModel(
                     }
                     com.soultechnologies.soulmindx.ai.ApprovalDecision.REFUSED -> {
                         repo.addMessage(
-                            sessionId, MessageRole.ASSISTANT, "مش هعملها من غير موافقتك.",
+                            sessionId, MessageRole.ASSISTANT, t("I will not do it without your approval."),
                             modelUsed = t("On this phone"), isError = true
                         )
                         return@launch
@@ -259,7 +260,7 @@ class ConversationViewModel(
                     com.soultechnologies.soulmindx.ai.ApprovalDecision.PENDING -> {
                         repo.addMessage(
                             sessionId, MessageRole.ASSISTANT,
-                            "الطلب ده مستني موافقتك، وبعدها أكمّل.",
+                            t("This request is waiting for your approval, then I carry on."),
                             modelUsed = t("On this phone"), isError = true
                         )
                         return@launch
@@ -277,8 +278,7 @@ class ConversationViewModel(
                 repo.addMessage(
                     sessionId = sessionId,
                     role = MessageRole.ASSISTANT,
-                    text = "العنوان ده http على الشبكة المحلية، وأندرويد في البيلد ده بيمنع الاتصال غير " +
-                        "المشفّر. استخدم https، أو نفق (tunnel) بيفتح https، أو شغّل الموديل على الموبايل.",
+                    text = t("This address is http on the local network, and Android in this build refuses unencrypted connections. Use https, a tunnel that serves https, or run the model on the phone."),
                     modelUsed = provider.badge(model),
                     isError = true
                 )
@@ -288,9 +288,7 @@ class ConversationViewModel(
                 repo.addMessage(
                     sessionId = sessionId,
                     role = MessageRole.ASSISTANT,
-                    text = "Ollama بيشتغل على كمبيوتر. 127.0.0.1 على الموبايل معناه الموبايل نفسه، " +
-                        "ومفيش سيرفر Ollama هناك. حطّ عنوان الكمبيوتر في الإعدادات، أو استخدم الموديل " +
-                        "اللي على الموبايل من صفحة GGUF.",
+                    text = t("Ollama runs on a computer. 127.0.0.1 on the phone means the phone itself, and there is no Ollama server there. Put the computer's address in Settings, or use the model on the phone from the GGUF page."),
                     modelUsed = provider.badge(model),
                     isError = true
                 )
@@ -304,13 +302,23 @@ class ConversationViewModel(
                 return@launch
             }
 
+            // Twenty full messages go to the model on every turn, and on a 4 GB phone that is
+            // both the wait before the first word and the reason answers drift: old turns outrank
+            // the one he just wrote. Twelve, each cut to a sane size.
+            // The on-device model runs with a 2048-token context, and Arabic costs about a token
+            // per 1.5 characters: twelve long turns overflow it, llama.cpp drops the front, and
+            // the front is the system prompt with the persona and the language rule. That is the
+            // muddled answer. The cloud models have a bigger window and can take more.
+            val local = provider == ProviderKind.ON_DEVICE
+            val turns = if (local) LOCAL_HISTORY_MESSAGES else HISTORY_MESSAGES
+            val chars = if (local) LOCAL_HISTORY_MESSAGE_CHARS else HISTORY_MESSAGE_CHARS
             val history = repo.getMessagesOnce(sessionId)
                 .filter { !it.isError }
-                .takeLast(20)
+                .takeLast(turns)
                 .map { msg ->
                     AiPromptMessage(
                         role = runCatching { MessageRole.valueOf(msg.role) }.getOrDefault(MessageRole.USER),
-                        content = msg.text
+                        content = msg.text.take(chars)
                     )
                 }
 
@@ -324,6 +332,9 @@ class ConversationViewModel(
             )
 
             val startedAt = System.currentTimeMillis()
+            // One redraw per window instead of one per token: a Compose recomposition for every
+            // delta is what made a long answer crawl on his phone.
+            val redraw = com.soultechnologies.soulmindx.core.StreamCoalescer()
             val accumulatedText = StringBuilder()
             val accumulatedThinking = StringBuilder()
             val toolActivities = mutableListOf<ToolActivity>()
@@ -354,17 +365,21 @@ class ConversationViewModel(
                 when (event) {
                     is ChatEvent.Text -> {
                         accumulatedText.append(event.delta)
-                        _streamState.value = _streamState.value.copy(
-                            text = accumulatedText.toString(),
-                            elapsedMs = System.currentTimeMillis() - startedAt
-                        )
+                        if (redraw.shouldEmit(System.currentTimeMillis())) {
+                            _streamState.value = _streamState.value.copy(
+                                text = accumulatedText.toString(),
+                                elapsedMs = System.currentTimeMillis() - startedAt
+                            )
+                        }
                     }
                     is ChatEvent.Thinking -> {
                         accumulatedThinking.append(event.delta)
-                        _streamState.value = _streamState.value.copy(
-                            thinking = accumulatedThinking.toString(),
-                            elapsedMs = System.currentTimeMillis() - startedAt
-                        )
+                        if (redraw.shouldEmit(System.currentTimeMillis())) {
+                            _streamState.value = _streamState.value.copy(
+                                thinking = accumulatedThinking.toString(),
+                                elapsedMs = System.currentTimeMillis() - startedAt
+                            )
+                        }
                     }
                     is ChatEvent.ToolStarted -> {
                         toolActivities += ToolActivity(
@@ -485,9 +500,9 @@ class ConversationViewModel(
             val memories = repo.buildMemoryContext(kind, projectId, query)
             if (memories.isNotEmpty()) {
                 sb.appendLine("Relevant saved memory:")
-                val kept = if (compact) memories.take(2) else memories
+                val kept = if (compact) memories.take(2) else memories.take(4)
                 kept.forEach {
-                    val body = if (compact) it.content.take(140) else it.content
+                    val body = if (compact) it.content.take(140) else it.content.take(240)
                     sb.appendLine("- [${it.folder}] ${it.title}: $body")
                 }
             }
@@ -497,6 +512,15 @@ class ConversationViewModel(
             sb.appendLine(mcpSummary)
         }
         return sb.toString().trim()
+    }
+
+    private companion object {
+        /** How much of the conversation goes to the model: enough for context, small enough to answer fast. */
+        const val HISTORY_MESSAGES = 12
+        const val HISTORY_MESSAGE_CHARS = 2400
+        /** Six short turns fit the on-device window with the system prompt still inside it. */
+        const val LOCAL_HISTORY_MESSAGES = 6
+        const val LOCAL_HISTORY_MESSAGE_CHARS = 400
     }
 
     override fun onCleared() {
@@ -514,7 +538,10 @@ class ConversationViewModel(
         if (provider != ProviderKind.ON_DEVICE) return ""
         val run = container.localTransport.lastRun ?: return ""
         val fmt = java.util.Locale.US
-        return " · أول كلمة ${String.format(fmt, "%.1f", run.firstTokenSeconds)}s من " +
-            "${String.format(fmt, "%.1f", run.seconds)}s"
+        return tf(
+            " · first word %ss of %ss",
+            String.format(fmt, "%.1f", run.firstTokenSeconds),
+            String.format(fmt, "%.1f", run.seconds)
+        )
     }
 }
