@@ -358,7 +358,7 @@ object DeviceFastPath {
         if (pm && hour in 1..11) hour += 12
         if (am && hour == 12) hour = 0
         if (hour !in 0..23 || minute !in 0..59) return null
-        val label = String.format("%02d:%02d", hour, minute)
+        val label = String.format(java.util.Locale.US, "%02d:%02d", hour, minute)
         return Command(
             name = "set_alarm",
             description = "ضبط منبه $label",
