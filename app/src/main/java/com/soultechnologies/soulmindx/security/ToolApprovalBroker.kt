@@ -16,7 +16,8 @@ import kotlinx.coroutines.sync.withLock
 data class ApprovalRequest(
     val id: String,
     val tool: String,
-    val arabicTitle: String,
+    /** The tool's name, in English: the card translates it. */
+    val title: String,
     val target: String,
     val argument: String,
 )
@@ -110,7 +111,7 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
     }
 
     private fun describe(spec: ToolSpec?, call: ToolCall): ApprovalRequest {
-        val title = ARABIC_NAMES[call.name] ?: spec?.description?.take(60) ?: call.name
+        val title = TOOL_NAMES[call.name] ?: spec?.description?.take(60) ?: call.name
         val fields = parseArguments(call.argumentsJson)
         val target = fields["path"]
             ?: fields["command"]
@@ -120,12 +121,14 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
             ?: ""
         val argument = fields.entries
             .filter { it.key != "path" }
-            .joinToString("، ") { "${it.key}: ${it.value.take(120)}" }
+            .joinToString(if (com.soultechnologies.soulmindx.ui.i18n.Lang.isArabic) "\u060C " else ", ") {
+                "${it.key}: ${it.value.take(120)}"
+            }
             .ifBlank { call.argumentsJson.take(200) }
         return ApprovalRequest(
             id = UUID.randomUUID().toString(),
             tool = call.name,
-            arabicTitle = title,
+            title = title,
             target = target.take(200),
             argument = argument,
         )
@@ -171,18 +174,21 @@ class ToolApprovalBroker(private val settings: SettingsRepository) {
         /** How long a card waits for him before it is reported as pending. */
         const val APPROVAL_WAIT_MS = 120_000L
 
-        /** How each tool is named to him, in his own language. */
-        private val ARABIC_NAMES = mapOf(
-            "list_files" to "عرض الملفات",
-            "read_file" to "قراءة ملف",
-            "write_file" to "كتابة ملف",
-            "create_folder" to "إنشاء فولدر",
-            "delete_entry" to "حذف ملف أو فولدر",
-            "run_shell" to "تشغيل أمر في التيرمنال",
-            "screen_read" to "قراءة الشاشة",
-            "screen_tap" to "دوس على الشاشة",
-            "screen_type" to "كتابة على الشاشة",
-            "screen_scroll" to "تحريك الشاشة",
+        /**
+         * How each tool is named to him. English here and translated by the card, so the same
+         * card reads in whichever language the app is in.
+         */
+        private val TOOL_NAMES = mapOf(
+            "list_files" to "List files",
+            "read_file" to "Read a file",
+            "write_file" to "Write a file",
+            "create_folder" to "Create a folder",
+            "delete_entry" to "Delete a file or folder",
+            "run_shell" to "Run a terminal command",
+            "screen_read" to "Read the screen",
+            "screen_tap" to "Tap on the screen",
+            "screen_type" to "Type on the screen",
+            "screen_scroll" to "Scroll the screen",
         )
     }
 }
