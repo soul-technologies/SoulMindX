@@ -21,6 +21,18 @@ object Lang {
 
 fun t(english: String): String = if (Lang.isArabic) Arabic[english] ?: english else english
 
+/**
+ * The same lookup, for a line that carries a value: a UID, a tool count, an exit code. The Arabic
+ * line holds the placeholders in the same order, so the number lands where the sentence needs it
+ * rather than at the end of an English sentence read backwards.
+ */
+fun tf(english: String, vararg args: Any?): String {
+    val pattern = if (Lang.isArabic) Arabic[english] ?: english else english
+    var out = pattern
+    for (arg in args) out = out.replaceFirst("%s", arg?.toString() ?: "")
+    return out
+}
+
 private val Arabic: Map<String, String> = mapOf(
         "Device Runtime Status" to "حالة تشغيل الموبايل",
         "Refresh status" to "حدّث الحالة",
@@ -322,4 +334,65 @@ private val Arabic: Map<String, String> = mapOf(
         "Processing conversation" to "بقرا المحادثة…",
         "Generating" to "بيكتب الرد…",
         "This local model answered in words and called no tool. Small on-device models often cannot use tools; switch to Gemini to make the app act." to "الموديل المحلي ده رد بكلام من غير ما ينادي أداة. الموديلات الصغيرة على الموبايل غالبًا مش بتعرف تستخدم الأدوات؛ حوّل على Gemini لو محتاج التطبيق ينفّذ حاجة.",
+        "App Shell" to "شل التطبيق",
+        "Unprivileged sandbox shell inside your active workspace." to "شل عادي جوّه الورك سبيس النشط، من غير صلاحيات أعلى.",
+        "Shizuku" to "شيزوكو",
+        "ADB/System-level shell via Shizuku UserService binder." to "شل بمستوى النظام عن طريق خدمة شيزوكو.",
+        "Wireless ADB" to "ADB لاسلكي",
+        "The device's own adbd over wireless debugging: pair with the six-digit code, then run as the shell user (uid 2000)." to "adbd بتاع الموبايل عن طريق الواي-فاي ديباج: اقترن بالكود السداسي وبعدها شغّل كمستخدم shell (uid 2000).",
+        "Superuser shell via device su binary (if rooted)." to "شل بصلاحيات روت عن طريق su (لو الموبايل متجذّر).",
+        "Bound & ready (UID %s)" to "متصل وجاهز (UID %s)",
+        "Permission granted (tap Bind)" to "الإذن متاح (دوس اربط الخدمة)",
+        "Running (needs permission)" to "شغال (محتاج إذن)",
+        "Installed, not started" to "متثبت، مش مشغّل",
+        "Not installed" to "مش متثبت",
+        "Connected (uid %s)" to "متصل (uid %s)",
+        "Paired" to "مقترن",
+        "Not paired" to "مش مقترن",
+        "USB Debugging: %s • Wireless Debugging: %s" to "ديباج USB: %s • ديباج الواي-فاي: %s",
+        "ON" to "شغال",
+        "OFF" to "مقفول",
+        "%s • exit %s • %sms" to "%s • الخروج %s • %s مللي",
+        "Confirm %s Command" to "تأكيد أمر %s",
+        "Privileged commands run outside the app sandbox. Only execute commands you trust:" to "الأوامر دي بتشتغل برة صندوق التطبيق. نفّذ أوامر بتثق فيها بس:",
+        "Execute" to "نفّذ",
+        "SoulMindX Tools" to "أدوات سول مايند",
+        "MCP, Telegram bridge, SSH/SFTP, Shizuku/Root/ADB, local GGUF & automations." to "MCP، جسر تيليجرام، SSH/SFTP، شيزوكو/روت/ADB، موديل GGUF محلي، وأتمتة.",
+        "My tools" to "أدواتي",
+        "Telegram" to "تيليجرام",
+        "Device" to "الموبايل",
+        "Automate" to "أتمتة",
+        "Not connected" to "مش متصل",
+        "Connected • %s" to "متصل • %s",
+        "Error: %s" to "خطأ: %s",
+        "Stopped" to "واقف",
+        "Verified @%s" to "اتأكد: @%s",
+        "Verify failed: %s" to "التحقق فشل: %s",
+        "Missing bot token" to "التوكن ناقص",
+        "Connecting to Telegram…" to "بيتصل بتيليجرام…",
+        "Connection failed — check token" to "الاتصال فشل — اتأكد من التوكن",
+        "Listening as @%s" to "بيسمع باسم @%s",
+        "Retrying… (%s)" to "بيحاول تاني… (%s)",
+        "Replace Pin" to "بدّل التثبيت",
+        "Trust & Pin" to "وثق وثبّت",
+        "folder" to "فولدر",
+        "Upload file via SFTP" to "ارفع ملف بـ SFTP",
+        "Download to workspace" to "نزّل للورك سبيس",
+        "Delete remote entry" to "امسح العنصر من السيرفر",
+        "Remove GGUF model" to "امسح موديل GGUF",
+        "Active" to "شغالة",
+        "Paused" to "متوقفة",
+        "Scheduled (%s)" to "مجدولة (%s)",
+        "Skipped: no API key for %s" to "اتخطّت: مفيش مفتاح لـ %s",
+        "Waiting for your approval: %s" to "مستنية موافقتك على: %s",
+        "Failed: %s" to "فشلت: %s",
+        "Ran: %s" to "اشتغلت: %s",
+        "Automation finished." to "الأتمتة خلصت.",
+        "No Gemini key, so the phone's voice spoke instead." to "مفيش مفتاح Gemini، فصوت الموبايل هو اللي قرا.",
+        "Gemini TTS failed (%s). The phone's voice spoke instead." to "صوت Gemini فشل (%s). صوت الموبايل هو اللي قرا.",
+        "Could not keep the spoken reply: %s" to "مش قادر أحفظ الرد الصوتي: %s",
+        "The Gemini voice could not play here, so the phone's voice spoke instead." to "صوت Gemini مش قادر يشتغل هنا، فصوت الموبايل هو اللي قرا.",
+        "Could not play the spoken reply: %s" to "مش قادر أشغّل الرد الصوتي: %s",
+        "GitHub answered %s for the download." to "GitHub رد بـ %s وقت التحميل.",
+        "GitHub answered %s." to "GitHub رد بـ %s.",
 )
