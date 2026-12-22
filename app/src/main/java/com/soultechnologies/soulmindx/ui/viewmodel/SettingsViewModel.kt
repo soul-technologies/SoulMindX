@@ -199,7 +199,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 targetKind = targetKind.name,
                 projectId = if (targetKind == ConversationKind.CODE) settings.value.activeProjectId else null,
                 enabled = true,
-                lastStatus = tf("Scheduled (%s)", frequency.label),
+                lastStatus = "Scheduled:" + frequency.name,
                 nextRunAt = computeNextRun(frequency)
             )
             repo.upsertAutomation(entity)
@@ -212,7 +212,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val nextEnabled = !entity.enabled
         val updated = entity.copy(
             enabled = nextEnabled,
-            lastStatus = if (nextEnabled) t("Active") else t("Paused"),
+            lastStatus = if (nextEnabled) "Active" else "Paused",
             updatedAt = System.currentTimeMillis()
         )
         repo.upsertAutomation(updated)
