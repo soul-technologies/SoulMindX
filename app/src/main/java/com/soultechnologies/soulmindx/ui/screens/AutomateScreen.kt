@@ -79,13 +79,13 @@ fun AutomateScreen(
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    text = { Text("Automations (${automations.size})") },
+                    text = { Text(tf("Automations (%s)", automations.size)) },
                     icon = { Icon(Icons.Default.Schedule, null, Modifier.size(16.dp)) }
                 )
                 Tab(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    text = { Text("Saved (${savedMessages.size})") },
+                    text = { Text(tf("Saved (%s)", savedMessages.size)) },
                     icon = { Icon(Icons.Default.Bookmark, null, Modifier.size(16.dp)) }
                 )
             }
@@ -284,7 +284,7 @@ private fun CreateAutomationDialog(
                         FilterChip(
                             selected = frequency == f,
                             onClick = { frequency = f },
-                            label = { Text(f.label) }
+                            label = { Text(t(f.label)) }
                         )
                     }
                 }
@@ -293,7 +293,7 @@ private fun CreateAutomationDialog(
                         FilterChip(
                             selected = kind == k,
                             onClick = { kind = k },
-                            label = { Text(k.name) }
+                            label = { Text(t(k.name)) }
                         )
                     }
                 }
