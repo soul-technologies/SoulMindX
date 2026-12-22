@@ -135,6 +135,15 @@ enum class AutomationFrequency(val label: String) {
     MANUAL("Manual")
 }
 
+/**
+ * Whether the language is his fixed choice or the app follows what he speaks.
+ *
+ * Manual is the default and the promise: nothing switches on its own, so a reply never changes
+ * language under him. Auto is a switch he turns on, and even then the screen shows what it picked.
+ */
+@Serializable
+enum class LanguageMode { MANUAL, AUTO }
+
 @Serializable
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.DARK,
@@ -156,7 +165,13 @@ data class AppSettings(
      * The language the recogniser is asked for, and nothing else: the reply still follows what he
      * actually said. Empty means "follow the app language", which is the default until he picks.
      */
-    val recognitionLanguage: String = ""
+    val recognitionLanguage: String = "",
+    /** Manual unless he turns auto on; the interface, the reply and the voice all read this. */
+    val languageMode: LanguageMode = LanguageMode.MANUAL,
+    /** What auto last picked, so the screen can say it instead of switching quietly. */
+    val detectedLanguage: String = "",
+    /** The persona he made active: its prompt is what the model and the call are given. */
+    val activeProfileId: String = ""
 )
 
 @Serializable
