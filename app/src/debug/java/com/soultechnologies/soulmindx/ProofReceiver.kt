@@ -328,7 +328,7 @@ class ProofReceiver : BroadcastReceiver() {
             return "FAIL a background action did not wait: '${pending.content}' file='$leaked'"
         }
         container.workspaceManager.deleteEntry(folder, "gate.txt")
-        return "PASS refused asked '${refusedRequest.arabicTitle}', approve wrote the file, background waited"
+        return "PASS refused asked '${refusedRequest.title}', approve wrote the file, background waited"
     }
 
     private suspend fun awaitPending(
@@ -618,7 +618,7 @@ class ProofReceiver : BroadcastReceiver() {
         if (badge != "Local model (on device) · proof-model.gguf · 12.3 tok/s") {
             return "FAIL the local reply line reads '$badge'"
         }
-        return "PASS asked '${request.arabicTitle}', approved local call wrote the file, " +
+        return "PASS asked '${request.title}', approved local call wrote the file, " +
             "unknown tool refused, reply shows '$badge'"
     }
 
