@@ -1,5 +1,7 @@
 package com.soultechnologies.soulmindx.voice
 
+import com.soultechnologies.soulmindx.core.ReplyLanguage
+
 /**
  * The two things the call must never guess: which language it answers in, and what it says when
  * the recogniser refuses the language he chose.
@@ -32,11 +34,7 @@ object CallPrompt {
      * Arabic letters is English however the app is set, which is the case that produced the
      * Arabic reply to "hello hello".
      */
-    fun spokenIsArabic(text: String): Boolean {
-        val arabic = text.count { it in '\u0600'..'\u06FF' }
-        val latin = text.count { (it in 'a'..'z') || (it in 'A'..'Z') }
-        return arabic > 0 && arabic >= latin
-    }
+    fun spokenIsArabic(text: String): Boolean = ReplyLanguage.isArabic(text)
 
     /** The per-turn rule for the fallback path, pinned to the words he actually said. */
     fun answerRule(spoken: String): String =
