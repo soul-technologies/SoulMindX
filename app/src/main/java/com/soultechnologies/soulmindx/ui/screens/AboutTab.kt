@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import android.content.Intent
 import android.net.Uri
@@ -105,7 +106,7 @@ fun AboutTab(modifier: Modifier = Modifier) {
                     )
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = CircleShape) {
                         Text(
-                            "Version $version",
+                            tf("Version %s", version),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
@@ -228,7 +229,7 @@ private fun UpdateCard() {
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                "Installed version ${updates?.installedVersion.orEmpty().ifBlank { "?" }}",
+                tf("Installed version %s", updates?.installedVersion.orEmpty().ifBlank { "?" }),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -236,9 +237,9 @@ private fun UpdateCard() {
                 is UpdateManager.State.Idle -> t("Check GitHub for a newer release.")
                 is UpdateManager.State.Checking -> t("Checking GitHub…")
                 is UpdateManager.State.UpToDate -> t("This is the newest release.")
-                is UpdateManager.State.Available -> "${current.release.tag} is available. ${current.release.notes.lineSequence().firstOrNull().orEmpty()}"
-                is UpdateManager.State.Downloading -> "Downloading ${current.release.tag}: ${current.percent}%"
-                is UpdateManager.State.Ready -> "${current.release.tag} downloaded and its signing key matches."
+                is UpdateManager.State.Available -> tf("%s is available. %s", current.release.tag, current.release.notes.lineSequence().firstOrNull().orEmpty())
+                is UpdateManager.State.Downloading -> tf("Downloading %s: %s%%", current.release.tag, current.percent)
+                is UpdateManager.State.Ready -> tf("%s downloaded and its signing key matches.", current.release.tag)
                 is UpdateManager.State.Installing -> t("Android's installer is open.")
                 is UpdateManager.State.Failed -> current.message
             }
@@ -251,11 +252,11 @@ private fun UpdateCard() {
                 is UpdateManager.State.Available -> Button(
                     onClick = { scope.launch { updates?.download(current.release) } },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Download ${current.release.tag}") }
+                ) { Text(tf("Download %s", current.release.tag)) }
                 is UpdateManager.State.Ready -> Button(
                     onClick = { updates?.install(current.release, current.file) },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Install ${current.release.tag}") }
+                ) { Text(tf("Install %s", current.release.tag)) }
                 else -> Button(
                     onClick = { scope.launch { updates?.check() } },
                     enabled = !busy && updates != null,
