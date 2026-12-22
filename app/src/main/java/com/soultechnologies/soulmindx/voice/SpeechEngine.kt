@@ -199,7 +199,10 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             lastNote = tf("The voice %s is not on this engine any more, so it used its own.", wanted)
             return false
         }
-        val ok = runCatching { engine.voice = match }.getOrNull() ?: false
+        val ok = runCatching {
+            engine.voice = match
+            engine.voice?.name == wanted
+        }.getOrDefault(false)
         if (!ok) lastNote = tf("The engine refused the voice %s, so it used its own.", wanted)
         return ok
     }
