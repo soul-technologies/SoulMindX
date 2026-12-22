@@ -313,6 +313,25 @@ shot arabic-home
 adb shell am start -S -n "$MAIN" --ei settings_tab 0 --es provider_dialog ON_DEVICE --es app_language ARABIC > /dev/null 2>&1
 sleep 6
 shot arabic-providers-dialog
+# The same screens with the app set to English, which is how he runs it. The call screen and the
+# reminders tab were written in Arabic whatever the setting was, and these are the pictures that
+# would have caught it.
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei settings_tab 6 > /dev/null 2>&1
+sleep 6
+shot english-reminders
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ez open_call true > /dev/null 2>&1
+sleep 7
+shot english-call
+# The step-down banner. An emulator has no speech service to refuse a language, so the note is
+# seeded through the proof hook: this photographs how it renders, not that a refusal happened.
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ez open_call true \
+  --es call_note "The recogniser refused ar-EG, so it is listening in the phone's own language now. What it hears is not in the language you chose." > /dev/null 2>&1
+sleep 7
+shot call-language-note
+# Voice & persona: the sample buttons, the pace and the full voice list.
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei settings_tab 2 > /dev/null 2>&1
+sleep 6
+shot voice-persona
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
 # The three restarts above can drop the accessibility binding, so put it back before the
