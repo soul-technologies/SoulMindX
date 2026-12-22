@@ -38,10 +38,10 @@ fun tf(english: String, vararg args: Any?): String {
  * takes a singular, two take the dual, three to ten take the plural, eleven and up go back to a
  * singular accusative. Latin digits stay, because that is what the rest of the app uses.
  */
-fun arMinutes(n: Int): String = when {
-    n == 1 -> "دقيقة واحدة"
-    n == 2 -> "دقيقتين"
-    n in 3..10 -> "$n دقايق"
+fun arMinutes(n: Long): String = when {
+    n == 1L -> "دقيقة واحدة"
+    n == 2L -> "دقيقتين"
+    n in 3L..10L -> "$n دقايق"
     else -> "$n دقيقة"
 }
 
