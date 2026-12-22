@@ -101,6 +101,109 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             preferences.edit().putString("engine_ar", value).apply()
         }
 
+    /**
+     * The voice inside that engine, by the name the engine itself reports.
+     *
+     * An engine is not a voice: Marmalade ships several, and the same engine sounds different in
+     * Arabic and in English. Empty means "whatever the engine picks for that language", which is
+     * what he had before, so nothing changes until he chooses.
+     */
+    var voiceNameForArabic: String
+        get() = preferences.getString("voice_name_ar", "") ?: ""
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("voice_name_ar", value).apply()
+        }
+
+    var voiceNameForEnglish: String
+        get() = preferences.getString("voice_name_en", "") ?: ""
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("voice_name_en", value).apply()
+        }
+
+    /** How fast it speaks, 0.5 to 2.0. One per language, because Arabic and English do not want
+     * the same pace to sound natural. */
+    var rateForArabic: Float
+        get() = preferences.getFloat("rate_ar", 1.0f)
+        set(value) {
+            lastNote = ""
+            preferences.edit().putFloat("rate_ar", value.coerceIn(0.5f, 2.0f)).apply()
+        }
+
+    var rateForEnglish: Float
+        get() = preferences.getFloat("rate_en", 1.0f)
+        set(value) {
+            lastNote = ""
+            preferences.edit().putFloat("rate_en", value.coerceIn(0.5f, 2.0f)).apply()
+        }
+
+    /**
+     * The voices an engine offers for a language, as display name to the name the engine wants.
+     * Asking the engine is the only honest way to know: the list is whatever is installed.
+     */
+    fun voicesFor(enginePackage: String, arabic: Boolean): List<Pair<String, String>> = runCatching {
+        val probe = TextToSpeech(context, null, enginePackage)
+        try {
+            val locale = if (arabic) java.util.Locale.forLanguageTag("ar-EG") else java.util.Locale.US
+            probe.voices.orEmpty()
+                .filter { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
+                .map { voice -> (voice.name.substringAfterLast('-').ifBlank { voice.name }) to voice.name }
+                .distinctBy { it.second }
+                .sortedBy { it.first }
+        } finally {
+            runCatching { probe.shutdown() }
+        }
+    }.getOrDefault(emptyList())
+
+    /** The recognition services installed on the phone, as label to "package/class". */
+    fun recogniserServices(): List<Pair<String, String>> = runCatching {
+        val pm = context.packageManager
+        pm.queryIntentServices(
+            android.content.Intent(android.speech.RecognitionService.SERVICE_INTERFACE), 0
+        ).mapNotNull { info ->
+            val service = info.serviceInfo ?: return@mapNotNull null
+            val label = runCatching {
+                pm.getApplicationLabel(pm.getApplicationInfo(service.packageName, 0)).toString()
+            }.getOrDefault(service.packageName)
+            label to "${service.packageName}/${service.name}"
+        }.distinctBy { it.second }
+    }.getOrDefault(emptyList())
+
+    /** The recogniser he picked, as "package/class". Empty means the system default. */
+    var recogniserComponent: String
+        get() = preferences.getString("stt_component", "") ?: ""
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("stt_component", value).apply()
+        }
+
+    /** What will speak this language now, in one line, for the settings row. */
+    fun speakingLine(arabic: Boolean): String {
+        val enginePkg = if (arabic) engineForArabic else engineForEnglish
+        val voiceName = if (arabic) voiceNameForArabic else voiceNameForEnglish
+        val rate = if (arabic) rateForArabic else rateForEnglish
+        val engineLabel = enginePkg.ifBlank { t("the phone's default engine") }
+        val voiceLabel = voiceName.substringAfterLast('-').ifBlank { t("the engine's own pick") }
+        return tf("%s · %s · speed %s", engineLabel, voiceLabel, String.format(java.util.Locale.US, "%.1f", rate))
+    }
+
+    /** Applies the voice and the pace he chose, and says so when the engine cannot honour it. */
+    private fun applyChosenVoice(engine: TextToSpeech, arabic: Boolean): Boolean {
+        val wanted = if (arabic) voiceNameForArabic else voiceNameForEnglish
+        val rate = if (arabic) rateForArabic else rateForEnglish
+        runCatching { engine.setSpeechRate(rate) }
+        if (wanted.isBlank()) return true
+        val match = runCatching { engine.voices?.firstOrNull { it.name == wanted } }.getOrNull()
+        if (match == null) {
+            lastNote = tf("The voice %s is not on this engine any more, so it used its own.", wanted)
+            return false
+        }
+        val ok = runCatching { engine.voice = match }.getOrNull() ?: false
+        if (!ok) lastNote = tf("The engine refused the voice %s, so it used its own.", wanted)
+        return ok
+    }
+
     /** Installed text-to-speech engines, as label to package, for the settings rows. */
     fun installedEngines(): List<Pair<String, String>> = runCatching {
         val pm = context.packageManager
@@ -334,6 +437,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         }
         utteranceCallback = onDone
         applyLanguageFor(text)
+        applyChosenVoice(engine, text.any { it in '\u0600'..'\u06FF' })
         val queued = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-voice")
         if (queued == TextToSpeech.ERROR) {
             // The engine he picked may have been replaced or switched off since it was created.
@@ -389,6 +493,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             return false
         }
         engine.setLanguage(locale)
+        applyChosenVoice(engine, locale.language.startsWith("ar"))
         utteranceCallback = onDone
         return engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utterance) != TextToSpeech.ERROR
     }
