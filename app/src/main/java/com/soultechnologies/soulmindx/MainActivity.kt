@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -130,6 +131,11 @@ class MainActivity : ComponentActivity() {
                         // A caller can open straight on a Settings tab (used by the proof run to
                         // photograph About); without it the app opens where it always did.
                         initialSettingsTab = intent.getIntExtra("settings_tab", -1),
+                        // The proof run opens the call screen directly, and can seed the
+                        // step-down note so the banner can be photographed without waiting for a
+                        // recogniser on the emulator to refuse a language.
+                        initialCallOpen = intent.getBooleanExtra("open_call", false),
+                        initialCallNote = intent.getStringExtra("call_note").orEmpty(),
                         initialProviderDialog = intent.getStringExtra("provider_dialog")
                             ?.let { name ->
                                 runCatching {
@@ -147,7 +153,9 @@ class MainActivity : ComponentActivity() {
 private fun SoulMindXRoot(
     container: AppContainer,
     initialSettingsTab: Int = -1,
-    initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null
+    initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null,
+    initialCallOpen: Boolean = false,
+    initialCallNote: String = ""
 ) {
     val lockSettings by container.settings.settings.collectAsStateWithLifecycle()
     val settingsLoaded by container.settings.loaded.collectAsStateWithLifecycle()
@@ -205,34 +213,34 @@ private fun SoulMindXRoot(
     approval?.let { request ->
         AlertDialog(
             onDismissRequest = { container.toolApproval.refuse() },
-            title = { Text("سول مايند عايز يعمل حاجة") },
+            title = { Text(t("SoulMindX wants to do something")) },
             text = {
                 Column {
-                    Text(request.arabicTitle, style = MaterialTheme.typography.titleSmall)
+                    Text(t(request.title), style = MaterialTheme.typography.titleSmall)
                     if (request.target.isNotBlank()) {
-                        Text("الهدف: ${request.target}", style = MaterialTheme.typography.bodySmall)
+                        Text(tf("Target: %s", request.target), style = MaterialTheme.typography.bodySmall)
                     }
                     if (request.argument.isNotBlank()) {
-                        Text("التفاصيل: ${request.argument}", style = MaterialTheme.typography.bodySmall)
+                        Text(tf("Details: %s", request.argument), style = MaterialTheme.typography.bodySmall)
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "مفيش حاجة هتتنفذ غير لما توافق.",
+                        t("Nothing runs until you approve."),
                         style = MaterialTheme.typography.labelSmall
                     )
                 }
             },
             confirmButton = {
-                TextButton(onClick = { container.toolApproval.approve() }) { Text("موافق") }
+                TextButton(onClick = { container.toolApproval.approve() }) { Text(t("Approve")) }
             },
             dismissButton = {
                 Column(horizontalAlignment = Alignment.End) {
-                    TextButton(onClick = { container.toolApproval.refuse() }) { Text("ارفض") }
+                    TextButton(onClick = { container.toolApproval.refuse() }) { Text(t("Refuse")) }
                     // A tool that must always ask does not get a "do not ask again" button.
                     if (request.tool !in com.soultechnologies.soulmindx.security.ToolApprovalBroker.ALWAYS_ASK) {
                         TextButton(onClick = {
                             approvalScope.launch { container.toolApproval.approveAlways(request.tool) }
-                        }) { Text("متسألنيش تاني على الأداة دي") }
+                        }) { Text(t("Do not ask me again about this tool")) }
                     }
                 }
             }
@@ -271,9 +279,13 @@ private fun SoulMindXRoot(
         factory = simpleFactory { IntegrationsViewModel(container) }
     )
 
-    var liveOpen by remember { mutableStateOf(false) }
+    var liveOpen by remember { mutableStateOf(initialCallOpen) }
     if (liveOpen) {
-        LiveCallScreen(container = container, onClose = { liveOpen = false })
+        LiveCallScreen(
+            container = container,
+            onClose = { liveOpen = false },
+            initialLanguageNote = initialCallNote
+        )
         return
     }
     val snackbarHostState = remember { SnackbarHostState() }
