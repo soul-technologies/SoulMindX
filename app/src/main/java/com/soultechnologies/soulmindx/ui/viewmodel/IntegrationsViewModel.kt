@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.viewmodel
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.ContentResolver
 import android.net.Uri
@@ -80,29 +82,29 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
                 useBearerPrefix = useBearer
             )
             container.mcpRepository.saveServer(cfg, token)
-                .onSuccess { _snackbar.tryEmit("Saved MCP server ${cfg.name}") }
-                .onFailure { _snackbar.tryEmit("Invalid MCP URL: ${it.message}") }
+                .onSuccess { _snackbar.tryEmit(tf("Saved MCP server %s", cfg.name)) }
+                .onFailure { _snackbar.tryEmit(tf("Invalid MCP URL: %s", it.message)) }
         }
     }
 
     fun deleteMcpServer(id: String) = viewModelScope.launch {
         container.mcpRepository.deleteServer(id)
-        _snackbar.tryEmit("Removed MCP server")
+        _snackbar.tryEmit(t("Removed MCP server"))
     }
 
     fun connectMcp(server: McpServerConfig) = viewModelScope.launch {
-        _busyLabel.value = "Connecting ${server.name}…"
+        _busyLabel.value = tf("Connecting %s…", server.name)
         container.mcpRepository.connectServer(server)
-            .onSuccess { _snackbar.tryEmit("Connected ${server.name}: ${it.tools.size} tools") }
-            .onFailure { _snackbar.tryEmit("MCP error: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(tf("Connected %s: %s tools", server.name, it.tools.size)) }
+            .onFailure { _snackbar.tryEmit(tf("MCP error: %s", it.message)) }
         _busyLabel.value = null
     }
 
     fun callMcpTool(tool: McpTool, argsJson: String) = viewModelScope.launch {
-        _busyLabel.value = "Running ${tool.name}…"
+        _busyLabel.value = tf("Running %s…", tool.name)
         container.mcpRepository.runTool(tool, argsJson)
-            .onSuccess { _snackbar.tryEmit("Ran ${tool.name}") }
-            .onFailure { _snackbar.tryEmit("Tool failed: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(tf("Ran %s", tool.name)) }
+            .onFailure { _snackbar.tryEmit(tf("Tool failed: %s", it.message)) }
         _busyLabel.value = null
     }
 
@@ -115,15 +117,15 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     fun saveTelegramConfig(token: String, allowedChatsCsv: String, systemPrompt: String, autoReply: Boolean) {
         viewModelScope.launch {
             container.telegramBridge.saveConfig(token, allowedChatsCsv, systemPrompt, autoReply)
-            _snackbar.tryEmit("Telegram settings saved")
+            _snackbar.tryEmit(t("Telegram settings saved"))
         }
     }
 
     fun verifyTelegramBot(tokenOverride: String? = null) = viewModelScope.launch {
-        _busyLabel.value = "Verifying Telegram bot…"
+        _busyLabel.value = t("Verifying Telegram bot…")
         container.telegramBridge.verifyBot(tokenOverride)
-            .onSuccess { _snackbar.tryEmit("Verified @${it.username}") }
-            .onFailure { _snackbar.tryEmit("Telegram error: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(tf("Verified @%s", it.username)) }
+            .onFailure { _snackbar.tryEmit(tf("Telegram error: %s", it.message)) }
         _busyLabel.value = null
     }
 
@@ -133,12 +135,12 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     fun sendTelegramTest(chatIdRaw: String, text: String) = viewModelScope.launch {
         val chatId = chatIdRaw.trim().toLongOrNull()
         if (chatId == null) {
-            _snackbar.tryEmit("Enter a numeric Telegram Chat ID")
+            _snackbar.tryEmit(t("Enter a numeric Telegram Chat ID"))
             return@launch
         }
         container.telegramBridge.sendTestMessage(chatId, text.ifBlank { "Hello from SoulMindX!" })
-            .onSuccess { _snackbar.tryEmit("Sent message to $chatId") }
-            .onFailure { _snackbar.tryEmit("Send failed: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(tf("Sent message to %s", chatId)) }
+            .onFailure { _snackbar.tryEmit(tf("Send failed: %s", it.message)) }
     }
 
     // ---------- SSH / SFTP ----------
@@ -173,18 +175,18 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
                 pinnedHostFingerprintSha256 = existingFp
             )
             container.sshRepository.saveProfile(profile, password, privateKeyPem, passphrase)
-            _snackbar.tryEmit("Saved SSH profile ${profile.name}")
+            _snackbar.tryEmit(tf("Saved SSH profile %s", profile.name))
         }
     }
 
     fun deleteSshProfile(id: String) = viewModelScope.launch {
         container.sshRepository.deleteProfile(id)
         if (_sftpState.value.activeProfileId == id) _sftpState.value = SftpBrowserState()
-        _snackbar.tryEmit("Removed SSH profile")
+        _snackbar.tryEmit(t("Removed SSH profile"))
     }
 
     fun testSshProfile(profile: SshProfile) = viewModelScope.launch {
-        _busyLabel.value = "Probing ${profile.host}…"
+        _busyLabel.value = tf("Probing %s…", profile.host)
         when (val res = container.sshClient.probeHostKey(
             profile,
             getSshPassword(profile.id),
@@ -203,7 +205,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             }
             is SshConnectOutcome.Failure -> {
                 container.sshRepository.setLastOutput("SSH Error: ${res.message}")
-                _snackbar.tryEmit("SSH failed: ${res.message}")
+                _snackbar.tryEmit(tf("SSH failed: %s", res.message))
             }
         }
         _busyLabel.value = null
@@ -213,7 +215,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         val prompt = _hostKeyPrompt.value ?: return@launch
         container.sshRepository.pinHostKey(prompt.profileId, prompt.fingerprintSha256)
         _hostKeyPrompt.value = null
-        _snackbar.tryEmit("Host key pinned for ${prompt.host}")
+        _snackbar.tryEmit(tf("Host key pinned for %s", prompt.host))
     }
 
     fun dismissHostKeyPrompt() {
@@ -222,7 +224,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
 
     fun runSshCommand(profile: SshProfile, command: String) = viewModelScope.launch {
         if (command.isBlank()) return@launch
-        _busyLabel.value = "Running SSH command…"
+        _busyLabel.value = t("Running SSH command…")
         when (val res = container.sshClient.execCommand(
             profile,
             getSshPassword(profile.id),
@@ -247,7 +249,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             }
             is SshConnectOutcome.Failure -> {
                 container.sshRepository.setLastOutput("SSH Error: ${res.message}")
-                _snackbar.tryEmit("SSH error: ${res.message}")
+                _snackbar.tryEmit(tf("SSH error: %s", res.message))
             }
         }
         _busyLabel.value = null
@@ -276,7 +278,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             }
             is SshConnectOutcome.Failure -> {
                 _sftpState.value = _sftpState.value.copy(isBusy = false)
-                _snackbar.tryEmit("SFTP error: ${res.message}")
+                _snackbar.tryEmit(tf("SFTP error: %s", res.message))
             }
         }
     }
@@ -286,7 +288,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         val workspaceDir = container.workspaceManager.ensureProjectFolder(activeProject)
         val safeName = entry.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         val dest = File(workspaceDir, "sftp_downloads/$safeName")
-        _busyLabel.value = "Downloading ${entry.name}…"
+        _busyLabel.value = tf("Downloading %s…", entry.name)
         when (val res = container.sshClient.downloadFileToLocal(
             profile,
             getSshPassword(profile.id),
@@ -295,8 +297,8 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             entry.fullPath,
             dest
         )) {
-            is SshConnectOutcome.Success -> _snackbar.tryEmit("Saved to workspace: sftp_downloads/$safeName (${res.value} B)")
-            is SshConnectOutcome.Failure -> _snackbar.tryEmit("Download failed: ${res.message}")
+            is SshConnectOutcome.Success -> _snackbar.tryEmit(tf("Saved to workspace: %s (%s B)", "sftp_downloads/$safeName", res.value))
+            is SshConnectOutcome.Failure -> _snackbar.tryEmit(tf("Download failed: %s", res.message))
             is SshConnectOutcome.HostKeyUntrusted -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
             is SshConnectOutcome.HostKeyChanged -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
         }
@@ -307,11 +309,11 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch {
             val stream = resolver.openInputStream(uri)
             if (stream == null) {
-                _snackbar.tryEmit("Cannot read selected file")
+                _snackbar.tryEmit(t("Cannot read selected file"))
                 return@launch
             }
             val remotePath = if (remoteDir.endsWith("/")) "$remoteDir$fileName" else "$remoteDir/$fileName"
-            _busyLabel.value = "Uploading $fileName…"
+            _busyLabel.value = tf("Uploading %s…", fileName)
             when (val res = container.sshClient.uploadStream(
                 profile,
                 getSshPassword(profile.id),
@@ -321,10 +323,10 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
                 stream
             )) {
                 is SshConnectOutcome.Success -> {
-                    _snackbar.tryEmit("Uploaded $fileName")
+                    _snackbar.tryEmit(tf("Uploaded %s", fileName))
                     openSftpDirectory(profile, remoteDir)
                 }
-                is SshConnectOutcome.Failure -> _snackbar.tryEmit("Upload failed: ${res.message}")
+                is SshConnectOutcome.Failure -> _snackbar.tryEmit(tf("Upload failed: %s", res.message))
                 is SshConnectOutcome.HostKeyUntrusted -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.fingerprintSha256)
                 is SshConnectOutcome.HostKeyChanged -> _hostKeyPrompt.value = HostKeyPrompt(profile.id, res.host, res.port, res.actual, res.expected)
             }
@@ -340,10 +342,10 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             entry
         )) {
             is SshConnectOutcome.Success -> {
-                _snackbar.tryEmit("Deleted ${entry.name}")
+                _snackbar.tryEmit(tf("Deleted %s", entry.name))
                 openSftpDirectory(profile, _sftpState.value.currentPath)
             }
-            is SshConnectOutcome.Failure -> _snackbar.tryEmit("Delete failed: ${res.message}")
+            is SshConnectOutcome.Failure -> _snackbar.tryEmit(tf("Delete failed: %s", res.message))
             else -> Unit
         }
     }
@@ -372,7 +374,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
                     parametersJson = parametersJson.trim().ifBlank { """{"type":"object","properties":{}}""" },
                     commandTemplate = command.trim()
                 )
-            ).onSuccess { _snackbar.tryEmit("Added ${name.trim()}: it is offered to the model from the next message.") }
+            ).onSuccess { _snackbar.tryEmit(tf("Added %s: it is offered to the model from the next message.", name.trim())) }
                 .onFailure { _snackbar.tryEmit(it.message ?: "Could not save the tool") }
         }
 
@@ -382,7 +384,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         viewModelScope.launch { container.userTools.setEnabled(id, enabled) }
 
     fun pairWirelessAdb(code: String, pairingPortRaw: String) = viewModelScope.launch {
-        _busyLabel.value = "Pairing with wireless debugging…"
+        _busyLabel.value = t("Pairing with wireless debugging…")
         container.deviceShell.pairWirelessAdb(code, pairingPortRaw.trim().toIntOrNull())
             .onSuccess { _snackbar.tryEmit(it) }
             .onFailure { _snackbar.tryEmit(it.message ?: "Pairing failed") }
@@ -390,7 +392,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun connectWirelessAdb(connectPortRaw: String) = viewModelScope.launch {
-        _busyLabel.value = "Connecting to adbd…"
+        _busyLabel.value = t("Connecting to adbd…")
         container.deviceShell.connectWirelessAdb(connectPortRaw.trim().toIntOrNull())
             .onSuccess { _snackbar.tryEmit(it) }
             .onFailure { _snackbar.tryEmit(it.message ?: "Connect failed") }
@@ -403,7 +405,7 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         if (command.isBlank()) return@launch
         val activeProject = container.settings.settings.value.activeProjectId
         val workDir = container.workspaceManager.ensureProjectFolder(activeProject)
-        _busyLabel.value = "Running via ${backend.label}…"
+        _busyLabel.value = tf("Running via %s…", backend.displayLabel)
         container.deviceShell.execute(backend, command, workDir)
         _busyLabel.value = null
     }
@@ -415,35 +417,35 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     fun totalRamMb(): Long = container.localModels.totalDeviceRamMb()
 
     fun importGguf(uri: Uri) = viewModelScope.launch {
-        _busyLabel.value = "Inspecting GGUF header…"
+        _busyLabel.value = t("Inspecting GGUF header…")
         container.localModels.importFromUri(uri)
-            .onSuccess { _snackbar.tryEmit("Imported ${it.displayName} (${it.quantizationLabel})") }
-            .onFailure { _snackbar.tryEmit("GGUF error: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(tf("Imported %s (%s)", it.displayName, it.quantizationLabel)) }
+            .onFailure { _snackbar.tryEmit(tf("GGUF error: %s", it.message)) }
         _busyLabel.value = null
     }
 
     fun verifyGgufSha256(model: LocalGgufModel) = viewModelScope.launch {
-        _busyLabel.value = "Computing SHA-256…"
+        _busyLabel.value = t("Computing SHA-256…")
         container.localModels.computeSha256(model)
-            .onSuccess { _snackbar.tryEmit("SHA-256 verified and stored") }
-            .onFailure { _snackbar.tryEmit("Hash error: ${it.message}") }
+            .onSuccess { _snackbar.tryEmit(t("SHA-256 verified and stored")) }
+            .onFailure { _snackbar.tryEmit(tf("Hash error: %s", it.message)) }
         _busyLabel.value = null
     }
 
     fun updateGgufParams(model: LocalGgufModel) = viewModelScope.launch {
         container.localModels.updateModelParams(model)
-        _snackbar.tryEmit("Updated parameters for ${model.displayName}")
+        _snackbar.tryEmit(tf("Updated parameters for %s", model.displayName))
     }
 
     /** Make a model the app runs itself: the on-device engine, chosen here and nowhere else. */
     fun runModelOnDevice(model: LocalGgufModel) = viewModelScope.launch {
         container.settings.updateProvider(ProviderKind.ON_DEVICE, model.uriString, "")
-        _snackbar.tryEmit("On-device engine: ${model.displayName}. Chat and code now run on this phone.")
+        _snackbar.tryEmit(tf("On-device engine: %s. Chat and code now run on this phone.", model.displayName))
     }
 
     fun deleteGgufModel(id: String) = viewModelScope.launch {
         container.localModels.deleteModel(id)
-        _snackbar.tryEmit("Removed GGUF entry")
+        _snackbar.tryEmit(t("Removed GGUF entry"))
     }
 
     fun activateLocalServerForModel(model: LocalGgufModel) = viewModelScope.launch {
@@ -451,15 +453,15 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
         container.keyVault.setBaseUrlOverride(ProviderKind.LOCAL_OLLAMA, url)
         container.keyVault.setModelOverride(ProviderKind.LOCAL_OLLAMA, model.displayName)
         container.settings.updateProvider(ProviderKind.LOCAL_OLLAMA, model.displayName, url)
-        _snackbar.tryEmit("Active provider switched to local server ($url)")
+        _snackbar.tryEmit(tf("Active provider switched to local server (%s)", url))
     }
 
     fun probeLocalServer(port: Int) = viewModelScope.launch {
         val url = "http://127.0.0.1:$port/v1"
-        _busyLabel.value = "Checking $url…"
+        _busyLabel.value = tf("Checking %s…", url)
         container.aiClient.testConnection(ProviderKind.LOCAL_OLLAMA, url, "")
-            .onSuccess { _snackbar.tryEmit("Local server online: $it") }
-            .onFailure { _snackbar.tryEmit("Server not reachable on port $port") }
+            .onSuccess { _snackbar.tryEmit(tf("Local server online: %s", it)) }
+            .onFailure { _snackbar.tryEmit(tf("Server not reachable on port %s", port)) }
         _busyLabel.value = null
     }
 }
