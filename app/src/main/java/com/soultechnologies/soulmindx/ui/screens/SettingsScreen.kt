@@ -92,7 +92,7 @@ fun SettingsScreen(
     initialProviderDialog: ProviderKind? = null,
     modifier: Modifier = Modifier
 ) {
-    val tabs = listOf(t("Providers"), t("Memory"), t("Agents"), t("Appearance"), t("Security"), t("About"), t("Reminders")).map { t(it) }
+    val tabs = listOf(t("Providers"), t("Memory"), t("Voice & persona"), t("Appearance"), t("Security"), t("About"), t("Reminders")).map { t(it) }
     var selectedTab by remember(initialTab) { mutableIntStateOf(initialTab) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -154,7 +154,7 @@ fun SettingsScreen(
         when (selectedTab) {
             0 -> ProvidersSettingsTab(viewModel, initialProviderDialog)
             1 -> MemorySettingsTab(viewModel)
-            2 -> AgentsSettingsTab(viewModel)
+            2 -> VoicePersonaTab(viewModel)
             3 -> AppearanceSettingsTab(viewModel)
             4 -> SecurityAuditTab(viewModel)
             5 -> AboutTab()
@@ -451,81 +451,6 @@ private fun MemorySettingsTab(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun AgentsSettingsTab(viewModel: SettingsViewModel) {
-    val agents by viewModel.agents.collectAsStateWithLifecycle()
-    var showCreate by remember { mutableStateOf(false) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item {
-            Button(onClick = { showCreate = true }, modifier = Modifier.fillMaxWidth()) {
-                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(t("Create chat agent"))
-            }
-        }
-        items(agents, key = { it.id }) { agent ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(t(agent.name), style = MaterialTheme.typography.titleMedium)
-                        if (t(agent.name) != agent.name) {
-                            Text(
-                                agent.name,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Text(
-                            "${agent.tone}${if (agent.isBuiltIn) " • Built-in" else ""}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(agent.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    if (!agent.isBuiltIn) {
-                        IconButton(onClick = { viewModel.deleteAgent(agent.id) }) {
-                            Icon(Icons.Default.DeleteOutline, t("Delete agent"), tint = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    if (showCreate) {
-        var name by remember { mutableStateOf("") }
-        var desc by remember { mutableStateOf("") }
-        var instructions by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showCreate = false },
-            title = { Text(t("New chat agent")) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(name, { name = it }, label = { Text(t("Name")) }, singleLine = true)
-                    OutlinedTextField(desc, { desc = it }, label = { Text(t("Short description")) }, singleLine = true)
-                    OutlinedTextField(instructions, { instructions = it }, label = { Text(t("System instructions")) }, minLines = 3)
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.createAgent(name, desc, instructions, t("Balanced"), true)
-                        showCreate = false
-                    },
-                    enabled = name.isNotBlank()
-                ) { Text(t("Create")) }
-            },
-            dismissButton = { TextButton(onClick = { showCreate = false }) { Text(t("Cancel")) } }
-        )
-    }
-}
-
-@Composable
 private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
 
@@ -534,7 +459,6 @@ private fun AppearanceSettingsTab(viewModel: SettingsViewModel) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxSize()
     ) {
-        item { VoiceCard() }
 
         item {
             Text(t("Language and interface"), style = MaterialTheme.typography.titleMedium)
