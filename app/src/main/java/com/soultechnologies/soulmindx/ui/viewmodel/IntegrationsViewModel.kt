@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -55,6 +58,75 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
     val shellHistory = container.deviceShell.history
 
     val localModels = container.localModels.models
+
+    /** The model the app would answer with right now: the one the self-test is run against. */
+    val activeModel: StateFlow<String> = container.settings.settings
+        .map { it.activeModel }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, container.settings.settings.value.activeModel)
+
+    private val _selfTest = MutableStateFlow<com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.Result?>(null)
+    val selfTest: StateFlow<com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.Result?> = _selfTest.asStateFlow()
+
+    private val _selfTestRunning = MutableStateFlow(false)
+    val selfTestRunning: StateFlow<Boolean> = _selfTestRunning.asStateFlow()
+
+    /**
+     * One tap: send a real tool-using prompt to the loaded model and say what came back.
+     *
+     * The tool is the test tool, so nothing runs and nothing needs approval. The point is the
+     * answer to "can this model call a tool on this phone", which is otherwise only visible in
+     * the logs, and the decode rate that comes with it.
+     */
+    fun runLocalSelfTest() {
+        if (_selfTestRunning.value) return
+        val model = activeModel.value
+        _selfTestRunning.value = true
+        _selfTest.value = null
+        viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            val text = StringBuilder()
+            var calls = emptyList<com.soultechnologies.soulmindx.ai.ToolCall>()
+            var failure: String? = null
+            runCatching {
+                container.localTransport.stream(
+                    com.soultechnologies.soulmindx.ai.AiRequestConfig(
+                        kind = ProviderKind.ON_DEVICE,
+                        baseUrl = "",
+                        model = model,
+                        apiKey = "",
+                        systemPrompt = com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.INSTRUCTION,
+                        messages = listOf(
+                            com.soultechnologies.soulmindx.ai.AiPromptMessage(
+                                role = com.soultechnologies.soulmindx.core.MessageRole.USER,
+                                content = com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.PROMPT,
+                            )
+                        ),
+                        tools = com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.tools,
+                    )
+                ).collect { event ->
+                    when (event) {
+                        is com.soultechnologies.soulmindx.ai.AiStreamEvent.Delta -> text.append(event.text)
+                        is com.soultechnologies.soulmindx.ai.AiStreamEvent.ToolCallsRequested -> calls = event.calls
+                        is com.soultechnologies.soulmindx.ai.AiStreamEvent.Completed -> {
+                            if (event.toolCalls.isNotEmpty()) calls = event.toolCalls
+                            if (text.isEmpty() && event.fullText.isNotEmpty()) text.append(event.fullText)
+                        }
+                        is com.soultechnologies.soulmindx.ai.AiStreamEvent.Failed -> failure = event.message
+                        else -> Unit
+                    }
+                }
+            }.onFailure { failure = it.message ?: "unknown error" }
+            val run = container.localTransport.lastRun
+            _selfTest.value = com.soultechnologies.soulmindx.integrations.local.LocalSelfTest.read(
+                calls = calls,
+                text = text.toString(),
+                seconds = (System.currentTimeMillis() - started) / 1000.0,
+                decodePerSecond = run?.tokensPerSecond ?: 0.0,
+                failure = failure,
+            )
+            _selfTestRunning.value = false
+        }
+    }
 
     private val _busyLabel = MutableStateFlow<String?>(null)
     val busyLabel: StateFlow<String?> = _busyLabel.asStateFlow()
