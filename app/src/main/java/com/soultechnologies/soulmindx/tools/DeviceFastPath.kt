@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.tools
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
 import android.content.Intent
@@ -274,7 +275,7 @@ object DeviceFastPath {
         val mode = store.defaultMode()
         return Command(
             name = "set_reminder",
-            description = "تذكير: ${reading.title} — ${com.soultechnologies.soulmindx.tools.ReminderParser.describe(reading.at)} (${mode.arabic})",
+            description = "تذكير: ${reading.title} — ${com.soultechnologies.soulmindx.tools.ReminderParser.describe(reading.at)} (${t(mode.label)})",
             target = reading.title,
             argumentsJson = "{\"title\":\"${reading.title}\",\"at\":${reading.at}}",
             run = {
@@ -282,7 +283,7 @@ object DeviceFastPath {
                 val scheduled = scheduler.schedule(reminder)
                 val when_ = com.soultechnologies.soulmindx.tools.ReminderParser.describe(reminder.triggerAt)
                 if (scheduled) {
-                    "تمام، هفكّرك: ${reminder.title} — $when_ (${mode.arabic})."
+                    "تمام، هفكّرك: ${reminder.title} — $when_ (${t(mode.label)})."
                 } else {
                     "سجّلت التذكير: ${reminder.title} — $when_، بس النظام رفض يظبط المنبّه، فمش هيرن لوحده."
                 }
