@@ -83,6 +83,16 @@ import android.content.Intent
 fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val context = LocalContext.current
     val controller = remember { LiveCallController(container, context) }
+    // The persona he made active, handed to the call before it starts: the screen already has
+    // the list, so the controller does not read the database from inside start().
+    val personas by container.repository.observeAgents()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val activePersonaId = container.settings.settings.collectAsStateWithLifecycle().value.activeProfileId
+    LaunchedEffect(personas, activePersonaId) {
+        val active = personas.firstOrNull { it.id == activePersonaId }
+            ?: personas.firstOrNull { it.id == "agent-general" }
+        controller.personaPrompt = active?.let { "${it.name}: ${it.instructions}" }.orEmpty()
+    }
     val state by controller.state.collectAsStateWithLifecycle()
     val detail by controller.detail.collectAsStateWithLifecycle()
     val heard by controller.heard.collectAsStateWithLifecycle()
@@ -533,6 +543,10 @@ class LiveCallController(
     private val activityContext: android.content.Context
 ) : LiveSession.Listener {
 
+    /** The active persona's own prompt, filled in by the screen before the call starts. */
+    @Volatile
+    var personaPrompt: String = ""
+
     val state = MutableStateFlow(LiveSession.State.CONNECTING)
     val detail = MutableStateFlow("")
     val heard = MutableStateFlow("")
@@ -665,7 +679,7 @@ class LiveCallController(
         } else {
             settings.language
         }
-        val persona = runCatching { container.repository.agentById(settings.activeProfileId) }.getOrNull()
+        val persona = personaPrompt
         val languageRule = when (language) {
             com.soultechnologies.soulmindx.core.AppLanguage.ARABIC ->
                 "اتكلم بالعامية المصرية بس وممنوع الفصحى خالص."
@@ -676,9 +690,7 @@ class LiveCallController(
             appendLine("انت سول مايند، مساعد أحمد عادل من Soul Technologies.")
             appendLine(languageRule)
             appendLine("ردودك قصيرة، ولو مش متأكد من حاجة قول إنك مش متأكد.")
-            if (persona != null && persona.instructions.isNotBlank()) {
-                appendLine("الشخصية (${persona.name}): ${persona.instructions}")
-            }
+            if (persona.isNotBlank()) appendLine("الشخصية: $persona")
         }.trim()
     }
 
