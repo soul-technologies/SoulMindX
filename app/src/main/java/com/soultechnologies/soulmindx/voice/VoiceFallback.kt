@@ -379,8 +379,13 @@ class VoiceFallback(
             apiKey = container.keyVault.getApiKey(provider),
             // The answer follows the language he actually spoke: the recogniser decides that, and
             // a fixed rule here made an English question come back in Arabic.
+            // The dialect is stated, not left to the model: the same prompt without this line
+            // came back in Fusha on his phone, and he has told the app more than once that he
+            // speaks Egyptian and does not want MSA.
             systemPrompt = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. " +
                 "رد بلغة رسالة المستخدم زي ما هي، ومتترجمش ردك. " +
+                "ولو ردك بالعربي: اتكلم بالعامية المصرية بس، وممنوع الفصحى خالص، " +
+                "وممنوع الشرح بالفصحى ولا كلمة فصحى في أول الرد. " +
                 "خلي الرد جملة أو جملتين قصيرتين، لأن الرد بيتقرا بصوت مسموع في مكالمة.",
             messages = history.takeLast(20)
         )
