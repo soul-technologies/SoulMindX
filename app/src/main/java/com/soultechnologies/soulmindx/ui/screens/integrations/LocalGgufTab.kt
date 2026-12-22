@@ -96,6 +96,14 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                     )
                     Text(
                         text = t(
+                            "A model is a .gguf file you put on the phone yourself. The app does not download one for you, so the storage and the data stay yours."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = t(
                             "Which models can call tools: Qwen2.5-1.5B-Instruct (Q4_K_M) does. " +
                                 "Qwen3 reasoning models such as qwen3-1.7b usually answer in words " +
                                 "instead of calling a tool, so pick a Qwen2.5-Instruct file when the " +
