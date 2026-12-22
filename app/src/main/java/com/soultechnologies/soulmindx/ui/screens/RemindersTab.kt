@@ -1,5 +1,7 @@
 package com.soultechnologies.soulmindx.ui.screens
-import com.soultechnologies.soulmindx.ui.i18n.arMinutes
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
+import com.soultechnologies.soulmindx.ui.i18n.minutesLabel
 
 import android.Manifest
 import android.content.Intent
@@ -75,9 +77,9 @@ fun RemindersTab() {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("التذكيرات", style = MaterialTheme.typography.titleLarge)
+                Text(t("Reminders"), style = MaterialTheme.typography.titleLarge)
                 Text(
-                    "التذكير بيجيلك إشعار عادي أو زي مكالمة بتغطي الشاشة، ولو دوست رد بيقولك التذكير بصوتك.",
+                    t("A reminder arrives as a normal notification or as a call that covers the screen, and if you tap answer it reads the reminder in your voice."),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -86,16 +88,16 @@ fun RemindersTab() {
                 exactAllowed = container.reminderScheduler.canScheduleExact()
                 fullScreenAllowed = ReminderNotifier.canUseFullScreen(context)
                 notificationsAllowed = notificationsGranted(context)
-            }) { Text("تحديث") }
+            }) { Text(t("Refresh")) }
         }
 
         Spacer(Modifier.height(10.dp))
 
         if (!notificationsAllowed) {
             StateCard(
-                title = "الإشعارات مقفولة",
-                body = "من غير إذن الإشعارات مفيش تذكير هيوصلك خالص.",
-                action = "اسمح بالإشعارات",
+                title = t("Notifications are off"),
+                body = t("Without the notification permission no reminder reaches you at all."),
+                action = t("Allow notifications"),
                 onAction = {
                     if (Build.VERSION.SDK_INT >= 33) {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -112,9 +114,9 @@ fun RemindersTab() {
 
         if (!fullScreenAllowed) {
             StateCard(
-                title = "المكالمة مش هتغطي الشاشة",
-                body = "أندرويد مانع التطبيق إنه يفتح على الشاشة. التذكير هيرن وهيوصل، بس ممكن يبان كإشعار بس.",
-                action = "افتح الإعداد",
+                title = t("The call will not cover the screen"),
+                body = t("Android is blocking the app from opening on the screen. The reminder still rings and arrives, but it may only show as a notification."),
+                action = t("Open the setting"),
                 onAction = {
                     ReminderNotifier.fullScreenSettingsIntent(context)?.let { intent ->
                         runCatching { context.startActivity(intent) }
@@ -126,9 +128,9 @@ fun RemindersTab() {
 
         if (!exactAllowed) {
             StateCard(
-                title = "التنبيهات الدقيقة مقفولة",
-                body = "التذكير هيوصلك، بس ممكن يتأخر دقايق لأن أندرويد بيجمع التنبيهات.",
-                action = "اسمح بالتنبيهات الدقيقة",
+                title = t("Exact alarms are off"),
+                body = t("The reminder arrives, but it may be minutes late because Android batches alarms."),
+                action = t("Allow exact alarms"),
                 onAction = {
                     container.reminderScheduler.exactAlarmSettingsIntent()?.let { intent ->
                         runCatching { context.startActivity(intent) }
@@ -138,7 +140,7 @@ fun RemindersTab() {
             Spacer(Modifier.height(8.dp))
         }
 
-        Text("الشكل الافتراضي لأي تذكير جديد", style = MaterialTheme.typography.labelLarge)
+        Text(t("The default shape of every new reminder"), style = MaterialTheme.typography.labelLarge)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ReminderMode.entries.forEach { mode ->
@@ -148,7 +150,7 @@ fun RemindersTab() {
                         defaultMode = mode
                         container.reminders.setDefaultMode(mode)
                     },
-                    label = { Text(mode.arabic) },
+                    label = { Text(t(mode.label)) },
                     modifier = Modifier.testTag("reminder_default_" + mode.key)
                 )
             }
@@ -161,10 +163,10 @@ fun RemindersTab() {
             Text(
                 // Only sentences the parser is actually tested on: an example it cannot read
                 // would be the app promising something it does not do.
-                "مفيش تذكيرات دلوقتي. قول في الشات:\n" +
-                    "فكرني بعد ١٠ دقايق بإن أتصل بأمي\n" +
-                    "فكرني الساعة ٧ بالليل إن أتصل بأمي\n" +
-                    "ذكرني بكرة الساعة ٥ بالليل إن أروح الجيم",
+                t("No reminders right now. Say in the chat:\n") +
+                    ar("فكرني بعد ١٠ دقايق بإن أتصل بأمي\n") +
+                    ar("فكرني الساعة ٧ بالليل إن أتصل بأمي\n") +
+                    ar("ذكرني بكرة الساعة ٥ بالليل إن أروح الجيم"),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 12.dp)
@@ -200,8 +202,8 @@ private fun ReminderRow(reminder: Reminder, onDelete: () -> Unit) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(reminder.title, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    reminder.timeLabel() + " · " + reminder.mode.arabic + " · باقي " +
-                        arMinutes(reminder.minutesLeft()),
+                    reminder.timeLabel() + " · " + t(reminder.mode.label) + t(" · remaining ") +
+                        minutesLabel(reminder.minutesLeft()),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -209,7 +211,7 @@ private fun ReminderRow(reminder: Reminder, onDelete: () -> Unit) {
             IconButton(onClick = onDelete) {
                 Icon(
                     Icons.Default.Delete,
-                    contentDescription = "امسح التذكير",
+                    contentDescription = t("Delete the reminder"),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
