@@ -324,13 +324,19 @@ sleep 7
 shot english-call
 # The step-down banner. An emulator has no speech service to refuse a language, so the note is
 # seeded through the proof hook: this photographs how it renders, not that a refusal happened.
-adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ez open_call true \
-  --es call_note "The recogniser refused ar-EG, so it is listening in the phone's own language now. What it hears is not in the language you chose." > /dev/null 2>&1
+# The whole command goes to the device shell as one quoted string: passing the extra through
+# adb shell without it split the note on its spaces, and the card came up empty of the note.
+adb shell "am start -S -n $MAIN --es app_language ENGLISH --ez open_call true \
+  --es call_note 'The recogniser refused ar-EG and is listening in the phone language now'" > /dev/null 2>&1
 sleep 7
 shot call-language-note
 # Voice & persona: the sample buttons, the pace and the full voice list.
 adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei settings_tab 2 > /dev/null 2>&1
 sleep 6
+# Scrolled down to the voice blocks: the language and persona blocks are what fills the first
+# screen, and the engine, voice, pace and sample controls are below them.
+adb shell input swipe 400 1100 400 320 300 > /dev/null 2>&1
+sleep 3
 shot voice-persona
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
