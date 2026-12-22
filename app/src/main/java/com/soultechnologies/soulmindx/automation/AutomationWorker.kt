@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.automation
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -120,9 +122,9 @@ class AutomationWorker(
             )
         }
         val status = when {
-            waiting != null -> "Waiting for your approval: $waiting"
-            failure != null -> "Failed: ${failure!!.take(120)}"
-            else -> "Ran: ${answer.take(80)}"
+            waiting != null -> tf("Waiting for your approval: %s", waiting)
+            failure != null -> tf("Failed: %s", failure!!.take(120))
+            else -> tf("Ran: %s", answer.take(80))
         }
         repo.upsertAutomation(
             automation.copy(
@@ -131,7 +133,7 @@ class AutomationWorker(
                 nextRunAt = nextRun(automation.frequency)
             )
         )
-        notify(automation.title, failure ?: waiting?.let { "محتاج موافقتك على أداة: $it" } ?: answer.ifBlank { "Automation finished." })
+        notify(automation.title, failure ?: waiting?.let { "محتاج موافقتك على أداة: $it" } ?: answer.ifBlank { t("Automation finished.") })
         return Result.success()
     }
 
