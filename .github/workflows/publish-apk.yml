@@ -20,6 +20,10 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      # The release notes live in the repo, so the job has to have the repo: without this the
+      # notes step found no RELEASE_NOTES.md and every release kept its generic English line.
+      - uses: actions/checkout@v7
+
       - name: Download the newest APK artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
