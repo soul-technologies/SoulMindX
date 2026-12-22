@@ -21,7 +21,9 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.buffer
 
 /** The threads to use: the small cores are usually slower than the big ones. */
-private fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 6)
+// Four, not six: the Snapdragon 660 has four big and four little cores, and every token
+// waits for the slowest thread, so threads on the little cores make the whole answer slower.
+private fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4)
 
 /** What one on-device run measured, so the app can show numbers instead of claims. */
 data class LocalRun(
