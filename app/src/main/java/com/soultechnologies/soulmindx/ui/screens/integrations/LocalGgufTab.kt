@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.components.LtrText
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import android.content.Intent
@@ -84,7 +85,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         Text(t("GGUF model inspector"), style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        t("Device RAM") + ": $availRam MB free / $totalRam MB total",
+                        tf("Device RAM: %s MB free / %s MB total", availRam, totalRam),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -152,8 +153,8 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                             color = if (fitsRam) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error
                         )
                         if (model.sha256Hex.isNotBlank()) {
-                            Text(
-                                "SHA-256: ${model.sha256Hex.take(24)}…",
+                            LtrText(
+                                text = "SHA-256: ${model.sha256Hex.take(24)}…",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = FontFamily.Monospace
                             )
