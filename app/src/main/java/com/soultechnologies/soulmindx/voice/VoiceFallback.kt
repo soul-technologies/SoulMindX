@@ -563,8 +563,16 @@ class VoiceFallback(
     /** Returns true when a new recogniser was just created and is not bound yet. */
     private fun ensureRecognizer(): Boolean {
         if (recognizer != null) return false
+        val picked = runCatching { container.speech.recogniserComponent }.getOrDefault("")
+        val pickedComponent = picked.takeIf { it.isNotBlank() }
+            ?.let { runCatching { android.content.ComponentName.unflattenFromString(it) }.getOrNull() }
         recognizer = if (offlineOnly && android.os.Build.VERSION.SDK_INT >= 31) {
             runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) }
+                .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
+        } else if (pickedComponent != null) {
+            // The recogniser he chose in Settings - Marmalade STT, for instance. If it cannot be
+            // created the system default listens, and the screen says which one did.
+            runCatching { SpeechRecognizer.createSpeechRecognizer(context, pickedComponent) }
                 .getOrElse { SpeechRecognizer.createSpeechRecognizer(context) }
         } else {
             SpeechRecognizer.createSpeechRecognizer(context)
