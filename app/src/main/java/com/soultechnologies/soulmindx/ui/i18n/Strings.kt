@@ -33,6 +33,18 @@ fun tf(english: String, vararg args: Any?): String {
     return out
 }
 
+/**
+ * Arabic counts the way Arabic counts. "باقي 1 دقيقة" and "باقي 2 دقيقة" are both wrong: one
+ * takes a singular, two take the dual, three to ten take the plural, eleven and up go back to a
+ * singular accusative. Latin digits stay, because that is what the rest of the app uses.
+ */
+fun arMinutes(n: Int): String = when {
+    n == 1 -> "دقيقة واحدة"
+    n == 2 -> "دقيقتين"
+    n in 3..10 -> "$n دقايق"
+    else -> "$n دقيقة"
+}
+
 private val Arabic: Map<String, String> = mapOf(
         "Device Runtime Status" to "حالة تشغيل الموبايل",
         "Refresh status" to "حدّث الحالة",
