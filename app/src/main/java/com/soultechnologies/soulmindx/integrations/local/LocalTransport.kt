@@ -25,6 +25,14 @@ import kotlinx.coroutines.flow.buffer
 // waits for the slowest thread, so threads on the little cores make the whole answer slower.
 private fun defaultThreads(): Int = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(2, 4)
 
+    /** Whether the text has reached a tool call, or is a token away from one. */
+    private fun looksLikeToolCall(text: CharSequence): Boolean {
+        val marker = "<tool_call>"
+        if (text.contains(marker)) return true
+        val tail = text.toString().takeLast(marker.length - 1)
+        return tail.startsWith("<") && marker.startsWith(tail)
+    }
+
 /** What one on-device run measured, so the app can show numbers instead of claims. */
 data class LocalRun(
     val promptTokens: Int,
@@ -128,6 +136,9 @@ class LocalTransport(private val context: Context) {
                     // channel, which is why this used to print 0.0s every time.
                     if (firstTokenAt.get() == 0L) firstTokenAt.set(System.currentTimeMillis())
                     text.append(event.delta)
+                    // LFM3 writes its call as XML. Once that starts, the words are not an answer
+                    // to show him, so they are held back and turned into a call below.
+                    if (looksLikeToolCall(text)) return
                     pending.append(event.delta)
                     val now = System.currentTimeMillis()
                     if (pending.length >= 60 || now - lastFlush >= 220) {
@@ -186,6 +197,21 @@ class LocalTransport(private val context: Context) {
                 val result = runCatching { Json.parseToJsonElement(raw.toString(Charsets.UTF_8)).jsonObject }
                     .getOrElse { JsonObject(emptyMap()) }
                 val finish = LocalChatCodec.finish(result, config.tools)
+                // The engine parses the model's own format. When it does not, the call may still
+                // be in the text as LFM3 writes it, and a call is better than a wall of XML.
+                val calls = if (finish.calls.isNotEmpty()) {
+                    finish.calls
+                } else {
+                    when (val parsed = LocalToolXml.parse(text.toString(), config.tools)) {
+                        is LocalToolXml.Parsed.Calls -> parsed.calls
+                        is LocalToolXml.Parsed.Refused -> {
+                            AppLogger.warn("LocalTools", "refused an XML tool call: ${parsed.reason}")
+                            emptyList()
+                        }
+                        LocalToolXml.Parsed.None -> emptyList()
+                    }
+                }
+                val answer = LocalToolXml.strip(text.toString())
                 val seconds = (System.currentTimeMillis() - started) / 1000.0
                 lastRun = LocalRun(
                     promptTokens = finish.inputTokens,
@@ -194,13 +220,13 @@ class LocalTransport(private val context: Context) {
                     seconds = seconds,
                     firstTokenSeconds = firstTokenAt.get().let { if (it == 0L) seconds else (it - started) / 1000.0 },
                 )
-                if (finish.calls.isNotEmpty()) trySend(AiStreamEvent.ToolCallsRequested(finish.calls))
+                if (calls.isNotEmpty()) trySend(AiStreamEvent.ToolCallsRequested(calls))
                 trySend(
                     AiStreamEvent.Completed(
-                        fullText = text.toString(),
+                        fullText = answer,
                         fullThinking = thinking.toString(),
                         latencyMs = System.currentTimeMillis() - started,
-                        toolCalls = finish.calls,
+                        toolCalls = calls,
                     )
                 )
                 AppLogger.info(
@@ -218,7 +244,7 @@ class LocalTransport(private val context: Context) {
                     AppLogger.info(
                         "LocalTools",
                         "offered ${config.tools.size} tools [${config.tools.joinToString { it.name }}]; " +
-                            "parsed ${finish.calls.size} call(s); raw: " +
+                            "parsed ${calls.size} call(s) [engine ${finish.calls.size}]; raw: " +
                             text.toString().replace("\n", " ").take(400)
                     )
                 }
