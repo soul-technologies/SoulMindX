@@ -1,0 +1,91 @@
+name: Update path
+
+# Proves that the published update installs over the published previous build, and that the
+# app's own data survives the update. Both APKs are downloaded from the release page itself,
+# so a green run is evidence about the exact bytes a user gets when they tap the link.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  update-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download the two published files
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/old.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.4.0/SoulMind-v1.4.0.apk"
+          curl -fsSL -o /tmp/new.apk "https://github.com/soul-technologies/SoulMindX/releases/download/v1.4.1/SoulMind-v1.4.1.apk"
+          ls -l /tmp/old.apk /tmp/new.apk
+          sha256sum /tmp/old.apk /tmp/new.apk
+
+      - name: Allow the emulator to use the machine's CPU virtualisation
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm || true
+
+      - name: Install v1.4.0, then v1.4.1 over it
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: |
+            set -euo pipefail
+            pkg=com.aistudio.soulmindx.krvztp
+            adb wait-for-device
+            adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+
+            echo "== 1. a fresh install of the published v1.4.0"
+            adb install -r /tmp/old.apk
+            before_code=$(adb shell dumpsys package "$pkg" | grep -m1 versionCode | tr -d '\r')
+            before_first=$(adb shell dumpsys package "$pkg" | grep -m1 firstInstallTime | tr -d '\r')
+            echo "$before_code"
+            echo "$before_first"
+
+            echo "== 2. put a file in the app's own storage, the folder downloaded models live in"
+            adb shell mkdir -p "/sdcard/Android/data/$pkg/files"
+            adb shell "echo survives-the-update > /sdcard/Android/data/$pkg/files/marker.txt"
+            adb shell "cat /sdcard/Android/data/$pkg/files/marker.txt"
+
+            echo "== 3. install the published v1.4.1 over it, with no uninstall"
+            adb install -r /tmp/new.apk
+            after_code=$(adb shell dumpsys package "$pkg" | grep -m1 versionCode | tr -d '\r')
+            after_first=$(adb shell dumpsys package "$pkg" | grep -m1 firstInstallTime | tr -d '\r')
+            echo "$after_code"
+            echo "$after_first"
+            adb shell dumpsys package "$pkg" | grep -m1 versionName | tr -d '\r'
+
+            echo "== 4. the app's own data after the update"
+            adb shell "cat /sdcard/Android/data/$pkg/files/marker.txt"
+
+            echo "== verdict"
+            code=$(echo "$after_code" | grep -o 'versionCode=[0-9]*' | head -1 | cut -d= -f2)
+            fail=0
+            if [ "$code" = "20" ]; then
+              echo "PASS versionCode is 20 after the update"
+            else
+              echo "FAIL versionCode is $code, not 20"
+              fail=1
+            fi
+            if [ "$before_first" = "$after_first" ]; then
+              echo "PASS firstInstallTime unchanged, so the app was updated and not reinstalled"
+            else
+              echo "FAIL firstInstallTime changed: $before_first -> $after_first"
+              fail=1
+            fi
+            if adb shell "cat /sdcard/Android/data/$pkg/files/marker.txt" | grep -q survives; then
+              echo "PASS the file in the app's own storage survived the update"
+            else
+              echo "FAIL the file in the app's own storage did not survive the update"
+              fail=1
+            fi
+            exit $fail
