@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.Manifest
 import android.content.pm.PackageManager
@@ -559,6 +561,9 @@ class LiveCallController(
     @Volatile
     private var running = false
 
+    /** Set when the speaker could not open, so the next state update does not wipe the reason. */
+    private var audioUnavailableNote = ""
+
     /** Switch to the recogniser plus phone voice path, which needs no live socket. */
     /** His tap after the recogniser or the socket gave up. */
     fun retry() {
@@ -664,7 +669,10 @@ class LiveCallController(
         )
         audio = audioLayer
         if (!audioLayer.startPlayback()) {
-            detail.value = "السماعة مش متاحة، الرد مش هيبان مسموع"
+            audioUnavailableNote = "السماعة مش متاحة، الرد مش هيبان مسموع"
+            detail.value = audioUnavailableNote
+        } else {
+            audioUnavailableNote = ""
         }
         // Capture opens when Google has accepted the session, not before: audio sent into a
         // socket that is not ready is dropped, and the first words of the call went missing.
@@ -701,6 +709,7 @@ class LiveCallController(
         audio = null
         started = false
         state.value = LiveSession.State.CLOSED
+        audioUnavailableNote = ""
         detail.value = "المكالمة اتقفلت"
         level.value = 0f
     }
@@ -728,7 +737,7 @@ class LiveCallController(
     override fun onState(state: LiveSession.State, detail: String) {
         main.post {
             this.state.value = state
-            this.detail.value = detail
+            if (audioUnavailableNote.isEmpty()) this.detail.value = detail
             if (state != LiveSession.State.READY && captureStarted) {
                 // The socket is gone or failed: close the microphone instead of leaving it open.
                 captureStarted = false
