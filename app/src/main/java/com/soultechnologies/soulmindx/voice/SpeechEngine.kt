@@ -37,6 +37,13 @@ enum class SpeechVoice(val key: String, val label: String) {
 
     companion object {
         fun from(key: String?): SpeechVoice = entries.firstOrNull { it.key == key } ?: GEMINI
+
+        /** Which source speaks a language, from his two choices. */
+        fun sourceFor(arabic: Boolean, forArabic: SpeechVoice, forEnglish: SpeechVoice): SpeechVoice =
+            if (arabic) forArabic else forEnglish
+
+        /** Arabic letters in the text: the language decides which choice applies. */
+        fun isArabicText(text: String): Boolean = text.any { it in '\u0600'..'\u06FF' }
     }
 }
 
@@ -192,7 +199,12 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         val rate = if (arabic) rateForArabic else rateForEnglish
         val engineLabel = enginePkg.ifBlank { t("the phone's default engine") }
         val voiceLabel = voiceName.substringAfterLast('-').ifBlank { t("the engine's own pick") }
-        return tf("%s · %s · speed %s", engineLabel, voiceLabel, String.format(java.util.Locale.US, "%.1f", rate))
+        val phone = tf("%s · %s · speed %s", engineLabel, voiceLabel, String.format(java.util.Locale.US, "%.1f", rate))
+        return if (sourceFor(arabic) == SpeechVoice.GEMINI) {
+            tf("Gemini voice · falls back to %s", phone)
+        } else {
+            phone
+        }
     }
 
     /** Applies the voice and the pace he chose, and says so when the engine cannot honour it. */
@@ -236,8 +248,38 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             preferences.edit().putString("voice", value.key).apply()
         }
 
+    /**
+     * Which source speaks a language: the Gemini voice or this phone's own engine.
+     *
+     * He asked to choose it, and the two are genuinely different things: Gemini needs the network
+     * and his key and sounds better; the phone's engine works offline and costs nothing. One
+     * choice per language, because Arabic and English rarely want the same one. Until he picks,
+     * both read the single old preference, so an existing install behaves exactly as before.
+     */
+    var sourceForArabic: SpeechVoice
+        get() = SpeechVoice.from(preferences.getString("source_ar", voice.key))
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("source_ar", value.key).apply()
+        }
+
+    var sourceForEnglish: SpeechVoice
+        get() = SpeechVoice.from(preferences.getString("source_en", voice.key))
+        set(value) {
+            lastNote = ""
+            preferences.edit().putString("source_en", value.key).apply()
+        }
+
+    /** The source that will speak a language, so the screen and the speaker cannot disagree. */
+    fun sourceFor(arabic: Boolean): SpeechVoice =
+        SpeechVoice.sourceFor(arabic, sourceForArabic, sourceForEnglish)
+
     /** Speak [text] with [voice], reporting when it finishes. */
-    fun speak(text: String, voice: SpeechVoice = this.voice, onDone: ((Boolean) -> Unit)? = null) {
+    fun speak(
+        text: String,
+        voice: SpeechVoice = sourceFor(SpeechVoice.isArabicText(text)),
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
         val clean = text.trim()
         if (clean.isEmpty()) {
             onDone?.invoke(false)
@@ -264,7 +306,8 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
      * button that answers "which engine is actually going to speak to me".
      */
     fun sampleFor(arabic: Boolean) {
-        speak(sampleText(arabic), SpeechVoice.PHONE)
+        // Whatever he chose for that language, Gemini or the phone: the sample is the proof.
+        speak(sampleText(arabic), sourceFor(arabic))
     }
 
     /**
