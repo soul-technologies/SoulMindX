@@ -203,6 +203,28 @@ class SoulMindXRepository(
 
     suspend fun deleteCustomAgent(id: String) = dao.deleteCustomAgent(id)
 
+    /** Editing a persona, built-in or not: the row is replaced, so the change is his. */
+    suspend fun saveAgent(agent: ChatAgentEntity) = dao.upsertAgent(
+        agent.copy(
+            name = agent.name.trim(),
+            description = agent.description.trim(),
+            instructions = agent.instructions.trim(),
+            updatedAt = System.currentTimeMillis()
+        )
+    )
+
+    suspend fun deleteAgent(id: String) = dao.deleteAgent(id)
+
+    /** A copy he can then edit, which is faster than writing the prompt again. */
+    suspend fun duplicateAgent(agent: ChatAgentEntity) = dao.upsertAgent(
+        agent.copy(
+            id = UUID.randomUUID().toString(),
+            name = "${agent.name} 2",
+            isBuiltIn = false,
+            updatedAt = System.currentTimeMillis()
+        )
+    )
+
     suspend fun upsertAutomation(automation: AutomationEntity) = dao.upsertAutomation(automation)
     suspend fun deleteAutomation(id: String) = dao.deleteAutomation(id)
 
