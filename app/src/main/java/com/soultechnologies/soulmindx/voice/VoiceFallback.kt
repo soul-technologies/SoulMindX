@@ -58,6 +58,10 @@ class VoiceFallback(
     private var retries = 0
     /** 0 = the language he chose, 1 = the phone's language, 2 = no language at all. */
     private var languageAttempt = 0
+    /** The tag the last listen asked for, so a change in the setting resets the step-down. */
+    private var lastAsked = ""
+    /** One re-listen is allowed when the text came back in the wrong script. */
+    private var scriptRetried = false
 
     /**
      * The tag the recogniser is asked for: his choice from Settings or the call screen, and the
@@ -170,6 +174,14 @@ class VoiceFallback(
             return
         }
         focusWaits = 0
+        // He can change the language while the call is open; the step-down from an earlier
+        // failure must not carry over into the new language.
+        val asked = requestedLanguageTag()
+        if (asked != lastAsked) {
+            lastAsked = asked
+            languageAttempt = 0
+            scriptRetried = false
+        }
         // A speech service refuses the request when our window is not the focused one, and an
         // open keyboard holds that focus. Both go before the microphone opens.
         clearKeyboardAndFocus()
@@ -483,12 +495,24 @@ class VoiceFallback(
         val asked = languageAsked
         val arabicLetters = text.count { it in '\u0600'..'\u06FF' }
         val latinLetters = text.count { it in 'a'..'z' || it in 'A'..'Z' }
-        when {
-            asked.startsWith("ar") && arabicLetters == 0 && latinLetters > 0 ->
-                onState("التعرف سمعك إنجليزي وأنت مختار عربي، بدّل اللغة من فوق لو ده مش اللي قلته")
-            asked.startsWith("en") && latinLetters == 0 && arabicLetters > 0 ->
-                onState("التعرف سمعك عربي وأنت مختار إنجليزي، بدّل اللغة من فوق لو ده مش اللي قلته")
+        val mismatch = (asked.startsWith("ar") && arabicLetters == 0 && latinLetters > 0) ||
+            (asked.startsWith("en") && latinLetters == 0 && arabicLetters > 0)
+        if (!mismatch) return
+        if (!scriptRetried) {
+            // He spoke one language and the service handed back the other. Asking once more with
+            // the other language is the only thing that can still recover his actual words.
+            scriptRetried = true
+            onState(
+                if (asked.startsWith("en")) "سمعتك عربي، بجرّب أسمعك تاني بالإنجليزي"
+                else "سمعتك إنجليزي، بجرّب أسمعك تاني بالعربي"
+            )
+            relisten(400)
+            return
         }
+        onState(
+            if (asked.startsWith("en")) "التعرف سمعك عربي وأنت مختار إنجليزي، بدّل اللغة من فوق لو ده مش اللي قلته"
+            else "التعرف سمعك إنجليزي وأنت مختار عربي، بدّل اللغة من فوق لو ده مش اللي قلته"
+        )
     }
 
     /** The one-word cover for a slow local model: spoken once, never chained, never resumable. */
