@@ -133,7 +133,7 @@ class AutomationWorker(
                 nextRunAt = nextRun(automation.frequency)
             )
         )
-        notify(automation.title, failure ?: waiting?.let { "محتاج موافقتك على أداة: $it" } ?: answer.ifBlank { t("Automation finished.") })
+        notify(automation.title, failure ?: waiting?.let { tf("It needs your approval for a tool: %s", it) } ?: answer.ifBlank { t("Automation finished.") })
         return Result.success()
     }
 
