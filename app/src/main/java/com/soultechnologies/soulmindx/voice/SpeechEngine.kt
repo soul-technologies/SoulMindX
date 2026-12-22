@@ -1,5 +1,6 @@
 package com.soultechnologies.soulmindx.voice
 import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.ar
 import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
@@ -29,9 +30,9 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /** The two voices he chose: the online Gemini voice, and the phone's own. */
-enum class SpeechVoice(val key: String, val label: String, val arabic: String) {
-    GEMINI("gemini", "Gemini · Aoede", "جيميني · أويدي"),
-    PHONE("phone", "This phone's voice", "صوت الموبايل"),
+enum class SpeechVoice(val key: String, val label: String) {
+    GEMINI("gemini", "Gemini · Aoede"),
+    PHONE("phone", "This phone's voice"),
     ;
 
     companion object {
@@ -147,8 +148,14 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         try {
             val locale = if (arabic) java.util.Locale.forLanguageTag("ar-EG") else java.util.Locale.US
             probe.voices.orEmpty()
-                .filter { it.locale.language == locale.language && !it.isNetworkConnectionRequired }
-                .map { voice -> (voice.name.substringAfterLast('-').ifBlank { voice.name }) to voice.name }
+                .filter { it.locale.language == locale.language }
+                // Network voices used to be hidden. A phone whose Arabic lives in a network voice
+                // then showed an empty list and silently used the default, so they are listed and
+                // marked instead: offline or not is a fact he needs, not a filter.
+                .map { voice ->
+                    val name = voice.name.substringAfterLast('-').ifBlank { voice.name }
+                    (if (voice.isNetworkConnectionRequired) "$name · net" else name) to voice.name
+                }
                 .distinctBy { it.second }
                 .sortedBy { it.first }
         } finally {
@@ -243,12 +250,71 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         }
     }
 
-    /** A short sample in the voice he picked, for the picker. */
-    fun sample(voice: SpeechVoice) {
-        speak(
-            "أهلاً يا أحمد، ده صوتي الجديد. جرب كده وقولي رأيك.",
-            voice,
-        )
+    /** The sentence a sample speaks, in the language it is sampling. */
+    fun sampleText(arabic: Boolean): String = if (arabic) {
+        // The sample is spoken data, not interface text: it must be in the language being
+        // sampled, whatever language the interface is in.
+        ar("أهلاً يا أحمد، ده صوتي الجديد. جرب كده وقولي رأيك.")
+    } else {
+        "Hi Ahmed, this is my new voice. Try it and tell me what you think."
+    }
+
+    /**
+     * Hear the voice chosen for one language, engine, voice and pace all included. This is the
+     * button that answers "which engine is actually going to speak to me".
+     */
+    fun sampleFor(arabic: Boolean) {
+        speak(sampleText(arabic), SpeechVoice.PHONE)
+    }
+
+    /**
+     * Hear one specific voice before choosing it. It builds its own engine instance, speaks, and
+     * shuts it down: the picker must be able to let him try a voice without committing to it.
+     */
+    fun previewVoice(
+        enginePackage: String,
+        voiceName: String,
+        arabic: Boolean,
+        onDone: ((Boolean) -> Unit)? = null
+    ) {
+        val text = sampleText(arabic)
+        val locale = if (arabic) java.util.Locale.forLanguageTag("ar-EG") else java.util.Locale.US
+        var probe: TextToSpeech? = null
+        probe = TextToSpeech(context, { status ->
+            val engine = probe
+            if (status != TextToSpeech.SUCCESS || engine == null) {
+                lastNote = t("This engine could not start, so the sample did not play.")
+                onDone?.invoke(false)
+                runCatching { probe?.shutdown() }
+                return@TextToSpeech
+            }
+            runCatching { engine.setLanguage(locale) }
+            runCatching { engine.voices?.firstOrNull { it.name == voiceName } }.getOrNull()?.let { wanted ->
+                runCatching { engine.voice = wanted }
+            }
+            runCatching { engine.setSpeechRate(if (arabic) rateForArabic else rateForEnglish) }
+            engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onStart(utteranceId: String?) = Unit
+                override fun onDone(utteranceId: String?) {
+                    runCatching { engine.shutdown() }
+                    onDone?.invoke(true)
+                }
+                @Deprecated("the old callback the platform still calls")
+                override fun onError(utteranceId: String?) {
+                    lastNote = t("The engine refused this voice, so the sample did not play.")
+                    runCatching { engine.shutdown() }
+                    onDone?.invoke(false)
+                }
+            })
+            val queued = runCatching {
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "soulmindx-sample")
+            }.getOrDefault(TextToSpeech.ERROR)
+            if (queued == TextToSpeech.ERROR) {
+                lastNote = t("The engine refused this voice, so the sample did not play.")
+                runCatching { engine.shutdown() }
+                onDone?.invoke(false)
+            }
+        }, enginePackage.takeIf { it.isNotBlank() })
     }
 
     fun stop() {
@@ -401,8 +467,8 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             } else {
                 // No engine at all: say what to do about it, and tell the caller so the reply is
                 // not left silent with no explanation.
-                lastNote = "مفيش محرك صوت شغال على الموبايل. ثبّت محرك نص لكلام من إعدادات أندرويد " +
-                    "(Settings ← Accessibility ← Text-to-speech) واختاره هناك."
+                lastNote = t("No working voice engine on this phone. Install a text-to-speech engine from Android settings ") +
+                    t("(Settings ← Accessibility ← Text-to-speech) and choose it there.")
                 while (pendingSystem.isNotEmpty()) {
                     pendingSystem.removeFirst().second?.invoke(false)
                 }
@@ -448,7 +514,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             runCatching { engine.shutdown() }
             system = null
             systemReady = false
-            lastNote = "محرك الصوت اتغيّر، فبجرّب من جديد."
+            lastNote = t("The voice engine changed, so I am starting again.")
             speakWithPhone(text, onDone)
         }
     }
@@ -523,10 +589,10 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
         if (voice == SpeechVoice.PHONE) {
             // Name the engine and the language, so one line says which of the two to change.
             val engineName = runCatching { engine.defaultEngine }.getOrNull()
-                ?.substringAfterLast('.')?.takeIf { it.isNotBlank() } ?: "محرك الموبايل"
-            val language = if (arabic) "العربي" else "الإنجليزي"
-            lastNote = "$engineName مش بيعرف ينطق $language. اختار محرك تاني من إعدادات الصوت " +
-                "في أندرويد، أو استخدم صوت Gemini من هنا."
+                ?.substringAfterLast('.')?.takeIf { it.isNotBlank() } ?: t("the phone's engine")
+            val language = if (arabic) t("Arabic") else t("English")
+            lastNote = tf("%s cannot pronounce %s. Choose another engine in the phone's voice settings, ", engineName, language) +
+                t("or use the Gemini voice from here.")
         }
     }
 
