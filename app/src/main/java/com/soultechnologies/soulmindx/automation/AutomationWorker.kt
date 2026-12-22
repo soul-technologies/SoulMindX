@@ -151,7 +151,7 @@ class AutomationWorker(
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "Automations", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL_ID, t("Automations"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
@@ -160,6 +160,20 @@ class AutomationWorker(
             .setContentText(body.take(200))
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
+            .apply {
+                // Tapping it opens the app: a notification that does nothing is a dead end.
+                val open = applicationContext.packageManager
+                    .getLaunchIntentForPackage(applicationContext.packageName)
+                if (open != null) {
+                    val pending = android.app.PendingIntent.getActivity(
+                        applicationContext,
+                        title.hashCode(),
+                        open,
+                        android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                    )
+                    setContentIntent(pending)
+                }
+            }
             .build()
         runCatching { manager.notify(title.hashCode(), notification) }
     }
