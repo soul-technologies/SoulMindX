@@ -27,7 +27,7 @@ import com.soultechnologies.soulmindx.ui.viewmodel.IntegrationsViewModel
  * the arguments come through, and how fast was it. No log reading, no settings digging.
  */
 @Composable
-fun LocalSelfTestCard(viewModel: IntegrationsViewModel) {
+fun LocalSelfTestCard(viewModel: IntegrationsViewModel, hasModels: Boolean = true) {
     val running by viewModel.selfTestRunning.collectAsStateWithLifecycle()
     val result by viewModel.selfTest.collectAsStateWithLifecycle()
     val model by viewModel.activeModel.collectAsStateWithLifecycle()
@@ -46,10 +46,19 @@ fun LocalSelfTestCard(viewModel: IntegrationsViewModel) {
             Spacer(Modifier.height(2.dp))
             Button(
                 onClick = { viewModel.runLocalSelfTest() },
-                enabled = !running && model.isNotBlank(),
+                // A button that can only fail is worse than a button that says why it is off:
+                // with no model imported there is nothing to test.
+                enabled = !running && hasModels && model.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().testTag("local_self_test_run")
             ) {
                 Text(if (running) t("Testing the model…") else t("Test this model now"))
+            }
+            if (!hasModels) {
+                Text(
+                    t("Import a model first, then this button will test it."),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             result?.let { answer ->
                 Spacer(Modifier.height(6.dp))
