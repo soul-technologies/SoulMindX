@@ -51,6 +51,7 @@ import com.soultechnologies.soulmindx.core.AutomationFrequency
 import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
 import com.soultechnologies.soulmindx.ui.i18n.t
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 @Composable
 fun AutomateScreen(
@@ -128,7 +129,7 @@ fun AutomateScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(auto.title, style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                tf("%s • %s • %s", t(auto.frequency.name), t(targetKind.name), auto.lastStatus),
+                                                tf("%s • %s • %s", t(auto.frequency), t(targetKind.name), auto.lastStatus),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
