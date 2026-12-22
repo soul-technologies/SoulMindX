@@ -44,7 +44,10 @@ class ChatEngine(
         toolLimit: Int = Int.MAX_VALUE
     ): Flow<ChatEvent> = flow {
         val history = initial.messages.toMutableList()
-        val offered = LocalToolSelection.select(registry.specs(), toolOrder, toolLimit)
+        // The tools follow the request: the few that could serve what he just asked, or the
+        // eight that cover a phone when nothing matches. Cloud turns keep every tool.
+        val asked = initial.messages.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
+        val offered = LocalToolSelection.forRequest(asked, registry.specs(), toolOrder, toolLimit)
         val started = System.currentTimeMillis()
         var rounds = 0
 
