@@ -126,7 +126,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
             }
         }
 
-        item { LocalSelfTestCard(viewModel) }
+        item { LocalSelfTestCard(viewModel, hasModels = models.isNotEmpty()) }
 
         if (models.isEmpty()) {
             item {
