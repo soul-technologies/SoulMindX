@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.components.LtrText
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import androidx.activity.compose.BackHandler
@@ -448,13 +449,13 @@ private fun CodeEditorView(
                                 '-' -> MaterialTheme.colorScheme.error
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
-                            Text(
+                            LtrText(
                                 text = "${line.prefix} ${line.content}",
                                 style = TextStyle(
                                     fontFamily = JetBrainsMonoFontFamily,
-                                    fontSize = 12.sp,
-                                    color = fg
+                                    fontSize = 12.sp
                                 ),
+                                color = fg,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .background(bg)
