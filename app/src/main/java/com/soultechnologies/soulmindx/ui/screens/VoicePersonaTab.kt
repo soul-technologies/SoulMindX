@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
@@ -81,8 +84,15 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
         mutableStateOf(speech?.voicesFor(speech.engineForEnglish, false).orEmpty())
     }
 
+    // The pace is held here as well as in the engine: the slider read the stored value once, so
+    // dragging it wrote the setting and then snapped back to the value read at composition.
+    var arabicRate by remember(speech) { mutableStateOf(speech?.rateForArabic ?: 1.0f) }
+    var englishRate by remember(speech) { mutableStateOf(speech?.rateForEnglish ?: 1.0f) }
     var editing by remember { mutableStateOf<com.soultechnologies.soulmindx.data.db.ChatAgentEntity?>(null) }
     var creating by remember { mutableStateOf(false) }
+    // Which language's full voice list is open. Six chips are a shortcut, not the whole list:
+    // an engine can ship a dozen voices and he has to be able to hear and pick any of them.
+    var voicePicker by remember { mutableStateOf<Boolean?>(null) }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
@@ -213,7 +223,7 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                 currentEngine = speech?.engineForArabic.orEmpty(),
                 voices = arabicVoices,
                 currentVoice = speech?.voiceNameForArabic.orEmpty(),
-                rate = speech?.rateForArabic ?: 1.0f,
+                rate = arabicRate,
                 status = speech?.speakingLine(true).orEmpty(),
                 onEngine = { pkg ->
                     speech?.engineForArabic = pkg
@@ -221,7 +231,9 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                     speech?.voiceNameForArabic = ""
                 },
                 onVoice = { speech?.voiceNameForArabic = it },
-                onRate = { speech?.rateForArabic = it }
+                onRate = { arabicRate = it; speech?.rateForArabic = it },
+                onSample = { speech?.sampleFor(true) },
+                onAllVoices = { voicePicker = true }
             )
         }
         item {
@@ -231,7 +243,7 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                 currentEngine = speech?.engineForEnglish.orEmpty(),
                 voices = englishVoices,
                 currentVoice = speech?.voiceNameForEnglish.orEmpty(),
-                rate = speech?.rateForEnglish ?: 1.0f,
+                rate = englishRate,
                 status = speech?.speakingLine(false).orEmpty(),
                 onEngine = { pkg ->
                     speech?.engineForEnglish = pkg
@@ -239,7 +251,9 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                     speech?.voiceNameForEnglish = ""
                 },
                 onVoice = { speech?.voiceNameForEnglish = it },
-                onRate = { speech?.rateForEnglish = it }
+                onRate = { englishRate = it; speech?.rateForEnglish = it },
+                onSample = { speech?.sampleFor(false) },
+                onAllVoices = { voicePicker = false }
             )
         }
 
@@ -298,6 +312,52 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                 )
             }
         }
+    }
+
+    val pickerArabic = voicePicker
+    if (pickerArabic != null) {
+        val list = if (pickerArabic) arabicVoices else englishVoices
+        val enginePkg = if (pickerArabic) speech?.engineForArabic.orEmpty() else speech?.engineForEnglish.orEmpty()
+        val chosenNow = if (pickerArabic) speech?.voiceNameForArabic.orEmpty() else speech?.voiceNameForEnglish.orEmpty()
+        AlertDialog(
+            onDismissRequest = { voicePicker = null },
+            title = { Text(tf("All voices for %s", if (pickerArabic) t("Arabic") else t("English"))) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 380.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (list.isEmpty()) {
+                        Text(
+                            t("This engine lists no voices for this language, so it will use its own."),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    list.forEach { (label, name) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                            TextButton(onClick = { speech?.previewVoice(enginePkg, name, pickerArabic) }) {
+                                Text(t("Hear"))
+                            }
+                            TextButton(onClick = {
+                                if (pickerArabic) speech?.voiceNameForArabic = name
+                                else speech?.voiceNameForEnglish = name
+                                voicePicker = null
+                            }) {
+                                Text(if (chosenNow == name) t("Chosen") else t("Use"))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { voicePicker = null }) { Text(t("Close")) }
+            }
+        )
     }
 
     if (creating || editing != null) {
@@ -374,7 +434,11 @@ private fun VoiceBlock(
     status: String,
     onEngine: (String) -> Unit,
     onVoice: (String) -> Unit,
-    onRate: (Float) -> Unit
+    onRate: (Float) -> Unit,
+    /** Hear the engine, the voice and the pace that are chosen right now. */
+    onSample: () -> Unit,
+    /** Open the full list of voices this engine offers for this language. */
+    onAllVoices: () -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -418,6 +482,12 @@ private fun VoiceBlock(
                         )
                     }
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = onAllVoices) {
+                        Text(tf("All voices (%s)", voices.size.toString()))
+                    }
+                    TextButton(onClick = onSample) { Text(t("Hear a sample")) }
+                }
             }
             Text(
                 tf("Speed %s", String.format(Locale.US, "%.1f", rate)),
@@ -430,6 +500,10 @@ private fun VoiceBlock(
                 valueRange = 0.5f..2.0f,
                 steps = 5
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { onRate(1.0f) }) { Text(t("Normal speed")) }
+                TextButton(onClick = onSample) { Text(t("Hear a sample")) }
+            }
             Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
     }
