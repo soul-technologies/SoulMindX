@@ -43,4 +43,10 @@ jobs:
               --title "SoulMindX $TAG" \
               --notes "Signed release build of SoulMindX. applicationId com.aistudio.soulmindx.krvztp, versionName 1.0.0, minSdk 26. New package name and a fresh signing key, so it installs next to whatever is already on the phone; nothing needs uninstalling."
           fi
+          # The notes live in the repo so the release page says what changed, in his language,
+          # instead of the generic line above. A workflow input cannot carry markdown, and the
+          # release edit form does not take a pasted body.
+          if [ -f RELEASE_NOTES.md ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file RELEASE_NOTES.md
+          fi
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json url --jq .url
