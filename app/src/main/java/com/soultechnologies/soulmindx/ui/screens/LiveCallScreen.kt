@@ -649,6 +649,39 @@ class LiveCallController(
         start()
     }
 
+    /**
+     * What the call is told to be: his language, his active persona, then the short-reply rule.
+     * It used to be one fixed Arabic sentence, which made the language control a lie on the call
+     * screen and ignored the persona he made active.
+     */
+    private fun callInstructions(): String {
+        val settings = container.settings.settings.value
+        val language = if (settings.languageMode == com.soultechnologies.soulmindx.core.LanguageMode.AUTO &&
+            settings.detectedLanguage.isNotBlank()
+        ) {
+            runCatching {
+                com.soultechnologies.soulmindx.core.AppLanguage.valueOf(settings.detectedLanguage)
+            }.getOrDefault(settings.language)
+        } else {
+            settings.language
+        }
+        val persona = runCatching { container.repository.agentById(settings.activeProfileId) }.getOrNull()
+        val languageRule = when (language) {
+            com.soultechnologies.soulmindx.core.AppLanguage.ARABIC ->
+                "اتكلم بالعامية المصرية بس وممنوع الفصحى خالص."
+            com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH ->
+                "Speak English only. Do not answer in Arabic."
+        }
+        return buildString {
+            appendLine("انت سول مايند، مساعد أحمد عادل من Soul Technologies.")
+            appendLine(languageRule)
+            appendLine("ردودك قصيرة، ولو مش متأكد من حاجة قول إنك مش متأكد.")
+            if (persona != null && persona.instructions.isNotBlank()) {
+                appendLine("الشخصية (${persona.name}): ${persona.instructions}")
+            }
+        }.trim()
+    }
+
     fun start() {
         if (started) return
         started = true
@@ -681,9 +714,7 @@ class LiveCallController(
         val live = LiveSession(
             apiKey = key,
             voiceName = "Aoede",
-            instructions = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. " +
-                "اتكلم بالعامية المصرية بس وممنوع الفصحى خالص، وردودك قصيرة، " +
-                "ولو مش متأكد من حاجة قول إنك مش متأكد.",
+            instructions = callInstructions(),
             // A closed session reports CLOSED through its listener; without this the phone-voice
             // path would be told the call closed the moment he switched to it.
             listener = object : LiveSession.Listener by this {
