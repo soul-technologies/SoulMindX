@@ -224,6 +224,8 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                 voices = arabicVoices,
                 currentVoice = speech?.voiceNameForArabic.orEmpty(),
                 rate = arabicRate,
+                source = speech?.sourceFor(true) ?: com.soultechnologies.soulmindx.voice.SpeechVoice.GEMINI,
+                onSource = { speech?.sourceForArabic = it },
                 status = speech?.speakingLine(true).orEmpty(),
                 onEngine = { pkg ->
                     speech?.engineForArabic = pkg
@@ -244,6 +246,8 @@ fun VoicePersonaTab(viewModel: SettingsViewModel) {
                 voices = englishVoices,
                 currentVoice = speech?.voiceNameForEnglish.orEmpty(),
                 rate = englishRate,
+                source = speech?.sourceFor(false) ?: com.soultechnologies.soulmindx.voice.SpeechVoice.GEMINI,
+                onSource = { speech?.sourceForEnglish = it },
                 status = speech?.speakingLine(false).orEmpty(),
                 onEngine = { pkg ->
                     speech?.engineForEnglish = pkg
@@ -438,11 +442,43 @@ private fun VoiceBlock(
     /** Hear the engine, the voice and the pace that are chosen right now. */
     onSample: () -> Unit,
     /** Open the full list of voices this engine offers for this language. */
-    onAllVoices: () -> Unit
+    onAllVoices: () -> Unit,
+    /** Which source speaks this language: the Gemini voice, or this phone's own engine. */
+    source: com.soultechnologies.soulmindx.voice.SpeechVoice,
+    onSource: (com.soultechnologies.soulmindx.voice.SpeechVoice) -> Unit
 ) {
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
+            // Which of the two voices speaks this language. The two are different things - one
+            // needs the network and his key, the other works offline and costs nothing - so the
+            // choice is his, per language, and the sample button below proves the one he picked.
+            Text(
+                t("Who speaks this language"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = source == com.soultechnologies.soulmindx.voice.SpeechVoice.GEMINI,
+                    onClick = { onSource(com.soultechnologies.soulmindx.voice.SpeechVoice.GEMINI) },
+                    label = { Text(t("Gemini voice")) }
+                )
+                FilterChip(
+                    selected = source == com.soultechnologies.soulmindx.voice.SpeechVoice.PHONE,
+                    onClick = { onSource(com.soultechnologies.soulmindx.voice.SpeechVoice.PHONE) },
+                    label = { Text(t("This phone's voice")) }
+                )
+            }
+            Text(
+                if (source == com.soultechnologies.soulmindx.voice.SpeechVoice.GEMINI) {
+                    t("Gemini needs the network and your key. The engine below speaks if it cannot.")
+                } else {
+                    t("This phone's own engine speaks, with no network and no key.")
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             Text(
                 t("Engine"),
                 style = MaterialTheme.typography.labelSmall,
