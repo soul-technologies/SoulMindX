@@ -209,7 +209,9 @@ reminder_call_result() {
   echo "$line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
 }
 if [ -n "$REMINDER_ID" ]; then
-  adb shell am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > "$OUT/reminder-call-start.txt" 2>&1
+  # run-as, because the activity is not exported: adb shell on its own is refused with a
+  # permission denial, which is why the call screen never appeared the first time.
+  adb shell run-as "$PKG" am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > "$OUT/reminder-call-start.txt" 2>&1
   IN_FRONT=no
   for i in $(seq 1 15); do
     if adb shell dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*ReminderCallActivity"; then
