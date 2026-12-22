@@ -98,6 +98,10 @@ interface SoulMindXDao {
     @Query("DELETE FROM chat_agents WHERE id = :id AND isBuiltIn = 0")
     suspend fun deleteCustomAgent(id: String)
 
+    /** His personas are his: a built-in one can be deleted too, since he can always make another. */
+    @Query("DELETE FROM chat_agents WHERE id = :id")
+    suspend fun deleteAgent(id: String)
+
     // Automations
     @Query("SELECT * FROM automations ORDER BY enabled DESC, updatedAt DESC")
     fun observeAutomations(): Flow<List<AutomationEntity>>
