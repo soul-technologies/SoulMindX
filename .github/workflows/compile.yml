@@ -56,6 +56,7 @@ jobs:
             --tests "*UiArabicLiteralsTest*" \
             --tests "*SpeechSourceTest*" \
             --tests "*ReplyLanguageTest*" \
+            --tests "*LocalToolXmlTest*" \
             --tests "*I18nKeysTest*" 2>&1 | tee unit.log
           status=$?
           if [ "$status" -ne 0 ]; then
