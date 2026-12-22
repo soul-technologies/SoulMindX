@@ -532,4 +532,7 @@ private val Arabic: Map<String, String> = mapOf(
         "Open the app, then Settings, About, to install it." to "افتح التطبيق ← الإعدادات ← عن التطبيق وثبّته.",
         "Automations" to "الأتمتة",
         "%s • %s • %s" to "%s • %s • %s",
+        "What it did" to "اللي عملته",
+        "Show all (%s)" to "اعرض الكل (%s)",
+        "Hide" to "اخفي",
 )
