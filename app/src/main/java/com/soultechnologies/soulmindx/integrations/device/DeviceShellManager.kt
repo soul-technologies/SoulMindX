@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.integrations.device
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.ComponentName
 import android.content.Context
@@ -25,7 +27,13 @@ enum class ShellBackend(val label: String, val description: String) {
     APP_SHELL("App Shell", "Unprivileged sandbox shell inside your active workspace."),
     SHIZUKU("Shizuku", "ADB/System-level shell via Shizuku UserService binder."),
     ADB("Wireless ADB", "The device's own adbd over wireless debugging: pair with the six-digit code, then run as the shell user (uid 2000)."),
-    ROOT("Root (su)", "Superuser shell via device su binary (if rooted).")
+    ROOT("Root (su)", "Superuser shell via device su binary (if rooted).");
+
+    /** What the screen shows. The English [label] stays as it is: logs and the proofs read it. */
+    val displayLabel: String get() = t(label)
+
+    /** The one-line explanation, in the language the interface is drawn in. */
+    val displayDescription: String get() = t(description)
 }
 
 data class ShellCommandRecord(
