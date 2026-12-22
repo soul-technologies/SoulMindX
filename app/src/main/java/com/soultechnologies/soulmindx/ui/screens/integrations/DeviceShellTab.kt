@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.iso
 import com.soultechnologies.soulmindx.ui.components.LtrText
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
@@ -105,7 +106,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        t("Root (su)") + ": ${status.rootBinaryPath ?: t("Not detected")}",
+                        t("Root (su)") + ": " + iso(status.rootBinaryPath ?: t("Not detected")),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (status.rootBinaryPath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
