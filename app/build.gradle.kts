@@ -31,8 +31,8 @@ android {
         applicationId = "com.aistudio.soulmindx.krvztp"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
-        versionName = "1.4.1"
+        versionCode = 21
+        versionName = "1.4.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
