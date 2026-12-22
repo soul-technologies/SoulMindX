@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.tools
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import com.soultechnologies.soulmindx.ai.ToolCall
 import com.soultechnologies.soulmindx.ai.ToolRegistry
@@ -213,7 +214,7 @@ class BuiltinToolProvider(
                 ToolSpec(
                     name = tool.name,
                     // The approval card shows this line, so it carries the command that will run.
-                    description = tool.description + "\nالأمر: " + tool.commandTemplate,
+                    description = tool.description + t("\nCommand: ") + tool.commandTemplate,
                     parametersJson = tool.parametersJson.ifBlank { ToolSchema.obj() }
                 )
             ) { call: ToolCall ->
