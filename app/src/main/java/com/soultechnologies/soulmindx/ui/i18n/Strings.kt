@@ -46,6 +46,13 @@ fun tf(english: String, vararg args: Any?): String {
  * takes a singular, two take the dual, three to ten take the plural, eleven and up go back to a
  * singular accusative. Latin digits stay, because that is what the rest of the app uses.
  */
+/**
+ * "5 minutes left" in the language the interface is in. Arabic counts differently (see
+ * arMinutes); English does not, and the English screen was showing the Arabic count.
+ */
+fun minutesLabel(n: Long): String =
+    if (Lang.isArabic) arMinutes(n) else if (n == 1L) "1 minute" else "$n minutes"
+
 fun arMinutes(n: Long): String = when {
     n == 1L -> "دقيقة واحدة"
     n == 2L -> "دقيقتين"
