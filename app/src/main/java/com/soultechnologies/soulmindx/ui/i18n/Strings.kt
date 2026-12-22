@@ -535,4 +535,7 @@ private val Arabic: Map<String, String> = mapOf(
         "What it did" to "اللي عملته",
         "Show all (%s)" to "اعرض الكل (%s)",
         "Hide" to "اخفي",
+        "Summarise this in a few lines" to "لخّص ده في كام سطر",
+        "Write a short message for me" to "اكتب لي رسالة قصيرة",
+        "A model is a .gguf file you put on the phone yourself. The app does not download one for you, so the storage and the data stay yours." to "الموديل ملف .gguf بتجيبه انت على الموبايل. التطبيق مش بينزّله لك، فالتخزين والبيانات بتفضل بتاعتك.",
 )
