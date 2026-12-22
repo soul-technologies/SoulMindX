@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.reminder
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.app.AlarmManager
 import android.app.Notification
@@ -24,9 +25,11 @@ import java.util.Date
 import java.util.UUID
 
 /** How a reminder arrives: like a phone call, or as a plain notification. */
-enum class ReminderMode(val key: String, val arabic: String) {
-    CALL("call", "مكالمة"),
-    NOTIFICATION("notification", "إشعار عادي"),
+enum class ReminderMode(val key: String, val label: String) {
+    // The label is English and is translated where it is shown: an enum is built once, at class
+    // load, so a t() here would freeze whichever language happened to be set first.
+    CALL("call", "Call"),
+    NOTIFICATION("notification", "Notification"),
     ;
 
     companion object {
@@ -42,8 +45,19 @@ data class Reminder(
     val mode: ReminderMode,
     val delivered: Boolean = false
 ) {
-    fun timeLabel(): String =
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(triggerAt))
+    /**
+     * The time as it reads in the interface language. The JVM's default locale decides the digits,
+     * and on his phone that is Arabic-Indic: an English screen showed Arabic-Indic hours.
+     */
+    fun timeLabel(): String {
+        val locale = if (com.soultechnologies.soulmindx.ui.i18n.Lang.isArabic) {
+            java.util.Locale.forLanguageTag("ar-EG")
+        } else {
+            java.util.Locale.US
+        }
+        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
+            .format(Date(triggerAt))
+    }
 
     fun minutesLeft(now: Long = System.currentTimeMillis()): Long =
         ((triggerAt - now) / 60000L).coerceAtLeast(0L)
@@ -200,22 +214,25 @@ object ReminderNotifier {
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
-        if (manager.getNotificationChannel(CHANNEL_REMINDERS) == null) {
+        // Not guarded by "== null": a channel's name is frozen at creation, so a language change
+        // would otherwise leave an English app with an Arabic channel name for ever. Creating an
+        // existing channel again updates the name and description and keeps his importance.
+        run {
             val quiet = NotificationChannel(
                 CHANNEL_REMINDERS,
-                "تذكيرات عادية",
+                t("Normal reminders"),
                 NotificationManager.IMPORTANCE_DEFAULT
             )
-            quiet.description = "تذكير بيوصلك كإشعار، من غير رنة"
+            quiet.description = t("A reminder that arrives as a notification, with no ring.")
             manager.createNotificationChannel(quiet)
         }
-        if (manager.getNotificationChannel(CHANNEL_CALLS) == null) {
+        run {
             val calls = NotificationChannel(
                 CHANNEL_CALLS,
-                "تذكيرات كمكالمة",
+                t("Reminders as a call"),
                 NotificationManager.IMPORTANCE_HIGH
             )
-            calls.description = "التذكير بيجيلك زي مكالمة: بيرن وبيغطي الشاشة"
+            calls.description = t("The reminder arrives like a call: it rings and covers the screen.")
             val ringtone = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             val audio = AudioAttributes.Builder()
@@ -288,7 +305,7 @@ object ReminderNotifier {
             .setSmallIcon(com.soultechnologies.soulmindx.R.drawable.soulmindx_icon_fg)
             .setContentTitle(reminder.title)
             .setContentText(
-                if (isCall) "مكالمة تذكير · دوس رد تسمعها" else "تذكير · " + reminder.timeLabel()
+                if (isCall) t("Reminder call · tap answer to hear it") else t("Reminder · ") + reminder.timeLabel()
             )
             .setContentIntent(openPending)
             .setAutoCancel(!isCall)
@@ -298,8 +315,8 @@ object ReminderNotifier {
                 if (isCall) NotificationCompat.CATEGORY_CALL else NotificationCompat.CATEGORY_REMINDER
             )
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .addAction(0, "رد", answerPending)
-            .addAction(0, "اقفل", dismissPending)
+            .addAction(0, t("Answer"), answerPending)
+            .addAction(0, t("End"), dismissPending)
 
         if (isCall) {
             builder.setFullScreenIntent(openPending, true)
