@@ -36,7 +36,9 @@ class ChatEngine(
     fun run(
         initial: AiRequestConfig,
         registry: ToolRegistry,
-        maxRounds: Int = 8
+        // Four rounds, not eight: every extra round is another full request with the whole
+        // conversation and every tool result in it, and on his phone that is the wait he feels.
+        maxRounds: Int = 4
     ): Flow<ChatEvent> = flow {
         val history = initial.messages.toMutableList()
         val started = System.currentTimeMillis()
@@ -103,13 +105,21 @@ class ChatEngine(
                 emit(ChatEvent.ToolStarted(call))
                 val result = registry.execute(call)
                 emit(ChatEvent.ToolFinished(result))
+                // A tool that returns a whole file or a screen dump would otherwise be resent in
+                // every later round, which is slow and buries the conversation under it.
+                val kept = result.content.take(MAX_TOOL_RESULT_CHARS)
                 history += AiPromptMessage(
                     role = MessageRole.TOOL,
-                    content = if (result.isError) "ERROR: ${result.content}" else result.content,
+                    content = if (result.isError) "ERROR: $kept" else kept,
                     toolCallId = result.callId,
                     toolName = result.name
                 )
             }
         }
+    }
+
+    private companion object {
+        /** Enough for a file listing, a command's output or a screen read; not a whole file. */
+        const val MAX_TOOL_RESULT_CHARS = 6000
     }
 }
