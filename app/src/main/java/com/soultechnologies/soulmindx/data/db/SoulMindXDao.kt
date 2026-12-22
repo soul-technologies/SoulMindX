@@ -92,6 +92,9 @@ interface SoulMindXDao {
     @Query("SELECT COUNT(*) FROM chat_agents")
     suspend fun countAgents(): Int
 
+    @Query("SELECT * FROM chat_agents WHERE id = :id LIMIT 1")
+    suspend fun agentById(id: String): ChatAgentEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAgent(agent: ChatAgentEntity)
 
