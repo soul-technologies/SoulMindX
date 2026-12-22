@@ -566,6 +566,7 @@ private val Arabic: Map<String, String> = mapOf(
         "One short prompt, sent to the model you have loaded, asking it to call a test tool that only repeats text. Nothing is carried out on your phone and nothing needs your approval." to "طلب قصير بيتبعت للموديل اللي محمّل عندك، بيطلب منه ينادي أداة تجريبية بتكرر نص وبس. مفيش أي حاجة بتتنفّذ على تليفونك ومفيش موافقة مطلوبة.",
         "Testing the model…" to "بيجرّب الموديل…",
         "Test this model now" to "جرّب الموديل ده دلوقتي",
+        "Import a model first, then this button will test it." to "استورد موديل الأول، وبعدها الزرار ده هيجرّبه.",
         "The model asked for the %s tool." to "الموديل نادى أداة %s.",
         "The arguments came through: %s" to "الوسائط وصلت: %s",
         "The call came without the text argument, so the app would have refused it rather than run it half filled." to "الاستدعاء وصل من غير الوسيط text، فالتطبيق كان هيرفضه بدل ما ينفّذه ناقص.",
