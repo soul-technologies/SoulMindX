@@ -214,8 +214,16 @@ oneline() { tr '\n' ' ' | tr -s ' ' | cut -c1-140; }
 resumed_activity() {
   adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | tr -d '\r' | tr -s ' ' | cut -c1-170
 }
+# The FIRST resumed line only: on Android 10 the dump can carry more than one ResumedActivity
+# record, and a grep over all of them matches a stale one while something else is on the glass -
+# which is how a Settings screenshot got published as the call screen.
 call_in_front() {
-  adb shell dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*ReminderCallActivity"
+  local top
+  top="$(adb shell dumpsys activity activities 2>/dev/null | grep -m1 "ResumedActivity" | tr -d '\r')"
+  case "$top" in
+    *ReminderCallActivity*) return 0 ;;
+    *) echo "$top" > /tmp/reminder-top.txt; return 1 ;;
+  esac
 }
 wait_for_call_screen() {
   local n=0
@@ -253,13 +261,24 @@ if [ -n "$REMINDER_ID" ]; then
   # happened to be open would be published as if it showed the call - which is exactly what went
   # wrong on 1.3.13.
   adb exec-out screencap -p > /tmp/reminder-call-raw.png 2>/dev/null || true
+  # Confirmed again after the capture: the check before it can be true and the screen can still
+  # have changed in between. The PNG also has to be a real screenshot, not an empty file.
+  AFTER="$(resumed_activity)"
+  SIZE=$(wc -c < /tmp/reminder-call-raw.png 2>/dev/null || echo 0)
+  if [ "$IN_FRONT" = "yes" ] && ! call_in_front; then
+    IN_FRONT=no
+  fi
+  if [ "$IN_FRONT" = "yes" ] && [ "${SIZE:-0}" -lt 10000 ]; then
+    IN_FRONT=no
+  fi
+  echo "after capture: $AFTER (${SIZE} bytes)" >> "$OUT/reminder-call-start.txt"
   if [ "$IN_FRONT" = "yes" ]; then
     mv /tmp/reminder-call-raw.png "$OUT/reminder-call.png" 2>/dev/null || true
     reminder_call_result "RESULT reminder_call_screen :: PASS the call screen is in front, captured reminder-call.png for reminder $REMINDER_ID"
   else
     rm -f /tmp/reminder-call-raw.png "$OUT/reminder-call.png"
     fail=1
-    reminder_call_result "RESULT reminder_call_screen :: FAIL the call screen never came to the front | am(run-as): $AM_AS_APP | adb root: $AM_ROOT | am(root): $AM_AFTER_ROOT | resumed: $RESUMED"
+    reminder_call_result "RESULT reminder_call_screen :: FAIL the call screen never came to the front | am(run-as): $AM_AS_APP | adb root: $AM_ROOT | am(root): $AM_AFTER_ROOT | resumed: $RESUMED | after capture: $AFTER (${SIZE} bytes)"
   fi
   adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 else
