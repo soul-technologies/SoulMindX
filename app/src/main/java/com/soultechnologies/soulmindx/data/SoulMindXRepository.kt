@@ -31,6 +31,9 @@ class SoulMindXRepository(
     fun observeSavedMessages(): Flow<List<MessageEntity>> = dao.observeSavedMessages()
     fun observeMemories(): Flow<List<MemoryEntity>> = dao.observeMemories()
     fun observeAgents(): Flow<List<ChatAgentEntity>> = dao.observeAgents()
+
+    /** The persona the call is about to be told to be. */
+    suspend fun agentById(id: String): ChatAgentEntity? = if (id.isBlank()) null else dao.agentById(id)
     fun observeAutomations(): Flow<List<AutomationEntity>> = dao.observeAutomations()
 
     suspend fun ensureSeeded() {
