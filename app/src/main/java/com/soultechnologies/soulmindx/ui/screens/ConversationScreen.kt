@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -171,7 +172,7 @@ fun ConversationScreen(
                         ) {
                             Icon(
                                 Icons.Default.Security,
-                                contentDescription = "Permission mode: ${settings.permissionMode.label}",
+                                contentDescription = tf("Permission mode: %s", settings.permissionMode.displayLabel),
                                 tint = MaterialTheme.colorScheme.primary
                             )
                         }
@@ -184,11 +185,11 @@ fun ConversationScreen(
                                     text = {
                                         Column {
                                             Text(
-                                                if (mode == settings.permissionMode) "✓ ${mode.label}" else mode.label,
+                                                if (mode == settings.permissionMode) "✓ ${mode.displayLabel}" else mode.displayLabel,
                                                 style = MaterialTheme.typography.labelLarge
                                             )
                                             Text(
-                                                mode.summary,
+                                                mode.displaySummary,
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -247,11 +248,11 @@ fun ConversationScreen(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Connect ${activeProvider.displayName}",
+                            tf("Connect %s", activeProvider.displayName),
                             style = MaterialTheme.typography.labelLarge
                         )
                         Text(
-                            "Add an API key or switch to a local endpoint to stream live replies.",
+                            t("Add an API key or switch to a local endpoint to stream live replies."),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -663,20 +664,5 @@ private fun ConversationEmptyState(
             }
         }
 
-        item {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                AssistChip(
-                    onClick = { },
-                    label = { Text(t("Encrypted key vault")) }
-                )
-                AssistChip(
-                    onClick = { },
-                    label = { Text(t("Shared OkHttp pool")) }
-                )
-            }
-        }
     }
 }
