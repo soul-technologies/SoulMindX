@@ -4,7 +4,12 @@ name: Proofs
 # not asserted in a commit message. Every job here builds what it tests itself, so a green
 # run is evidence about the code on the branch that triggered it.
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      attach_release:
+        description: "Attach the screenshots to the newest release (only for a published build)"
+        type: boolean
+        default: false
   push:
     branches: [rework]
 
@@ -142,8 +147,9 @@ jobs:
           retention-days: 30
 
       # A public link for the screenshots: an artifact needs a login, a release asset does not.
+      # Only the run that publishes a build attaches them to a release.
       - name: Attach the screenshots to the newest release
-        if: always()
+        if: always() && github.event.inputs.attach_release == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -160,3 +166,21 @@ jobs:
           fi
           echo "attaching ${#files[@]} screenshots to $TAG"
           gh release upload "$TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+
+      # For a build that is not published yet: the screenshots still need to be looked at, so
+      # they go on a branch of their own. Nothing lands on main and nothing lands on a release.
+      - name: Publish the screenshots on the evidence branch
+        if: always() && github.event.inputs.attach_release != 'true'
+        run: |
+          shopt -s nullglob
+          files=(evidence/*.png)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "no screenshots were captured"
+            exit 0
+          fi
+          git config user.name "proof-evidence"
+          git config user.email "proof-evidence@users.noreply.github.com"
+          git checkout -B proof-evidence
+          git add -f "${files[@]}"
+          git commit -m "Proof screenshots from run $GITHUB_RUN_ID" || exit 0
+          git push -f origin proof-evidence
