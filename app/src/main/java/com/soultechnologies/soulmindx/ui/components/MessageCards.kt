@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.components
+import com.soultechnologies.soulmindx.ui.components.LtrText
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
@@ -299,11 +300,10 @@ private fun FormattedMessageText(text: String, textColor: androidx.compose.ui.gr
                     shape = MaterialTheme.shapes.small,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
+                    LtrText(
                         text = chunk.trimEnd(),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMonoFontFamily
-                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = JetBrainsMonoFontFamily,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(10.dp)
                     )
