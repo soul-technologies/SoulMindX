@@ -80,9 +80,14 @@ import android.content.Intent
  * carries on instead of stopping mid-sentence.
  */
 @Composable
-fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
+fun LiveCallScreen(
+    container: AppContainer,
+    onClose: () -> Unit,
+    /** Only the proof run passes this: it photographs the banner without waiting for a refusal. */
+    initialLanguageNote: String = ""
+) {
     val context = LocalContext.current
-    val controller = remember { LiveCallController(container, context) }
+    val controller = remember { LiveCallController(container, context, initialLanguageNote) }
     // The persona he made active, handed to the call before it starts: the screen already has
     // the list, so the controller does not read the database from inside start().
     val personas by container.repository.observeAgents()
@@ -102,6 +107,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
     val seconds by controller.seconds.collectAsStateWithLifecycle()
     val mode by controller.mode.collectAsStateWithLifecycle()
     val stopped by controller.stopped.collectAsStateWithLifecycle()
+    val languageNote by controller.languageNote.collectAsStateWithLifecycle()
     val activity = context as? android.app.Activity
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -168,18 +174,18 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "مكالمة مباشرة مع سول مايند",
+                t("Live call with SoulMindX"),
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.testTag("live_title")
             )
             Spacer(Modifier.height(4.dp))
             Text(
                 when (state) {
-                    LiveSession.State.CONNECTING -> "بفتح الاتصال…"
-                    LiveSession.State.READY -> "متصل · اتكلم عادي"
-                    LiveSession.State.RECONNECTING -> "جوجل هتقفل الاتصال، بعدّ الاتصال…"
-                    LiveSession.State.CLOSED -> "المكالمة اتقفلت"
-                    LiveSession.State.FAILED -> "الاتصال فشل"
+                    LiveSession.State.CONNECTING -> t("Opening the connection…")
+                    LiveSession.State.READY -> t("Connected · talk normally")
+                    LiveSession.State.RECONNECTING -> t("Google is ending the session, reconnecting…")
+                    LiveSession.State.CLOSED -> t("The call is closed")
+                    LiveSession.State.FAILED -> t("The connection failed")
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary
@@ -209,7 +215,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 FilterChip(
                     selected = mode == "fallback",
                     onClick = { controller.useFallback() },
-                    label = { Text("صوت الموبايل") },
+                    label = { Text(t("Phone voice")) },
                     modifier = Modifier.testTag("live_mode_fallback")
                 )
                 FilterChip(
@@ -218,7 +224,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                     // promise an offline call the phone cannot make.
                     enabled = android.os.Build.VERSION.SDK_INT >= 31,
                     onClick = { controller.useFallback(offlineOnly = true) },
-                    label = { Text("أوفلاين") },
+                    label = { Text(t("Offline")) },
                     modifier = Modifier.testTag("live_mode_offline")
                 )
             }
@@ -235,7 +241,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("لغة السماع", style = MaterialTheme.typography.labelMedium)
+                Text(t("Listening language"), style = MaterialTheme.typography.labelMedium)
                 FilterChip(
                     selected = listenLanguage == com.soultechnologies.soulmindx.core.AppLanguage.ARABIC,
                     onClick = {
@@ -246,7 +252,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                         }
                         controller.reloadLanguage()
                     },
-                    label = { Text("عربي") },
+                    label = { Text(t("Arabic")) },
                     modifier = Modifier.testTag("live_lang_ar")
                 )
                 FilterChip(
@@ -259,8 +265,17 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                         }
                         controller.reloadLanguage()
                     },
-                    label = { Text("إنجليزي") },
+                    label = { Text(t("English")) },
                     modifier = Modifier.testTag("live_lang_en")
+                )
+            }
+            // The recogniser refused the language he chose: say which language it is listening
+            // in instead, and keep saying it. This is the silent switch, made visible.
+            if (languageNote.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                NoticeCard(
+                    title = t("The recogniser refused the language you chose"),
+                    body = languageNote
                 )
             }
             // The typing field sits above every notice, not below them: on a phone whose speech
@@ -275,7 +290,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    Text("اكتب بدل ما تتكلم", style = MaterialTheme.typography.labelLarge)
+                    Text(t("Type instead of talking"), style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(6.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -285,7 +300,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                             value = typed,
                             onValueChange = { typed = it },
                             modifier = Modifier.weight(1f).testTag("live_typed"),
-                            placeholder = { Text("رسالتك هنا") },
+                            placeholder = { Text(t("Your message here")) },
                             maxLines = 3,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                             keyboardActions = KeyboardActions(
@@ -305,7 +320,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                                 keyboard?.hide()
                             },
                             modifier = Modifier.testTag("live_typed_send")
-                        ) { Text("ابعت") }
+                        ) { Text(t("Send")) }
                     }
                     Spacer(Modifier.height(6.dp))
                     OutlinedButton(
@@ -313,69 +328,64 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                             runCatching { systemVoice.launch(VoiceFallback.systemVoiceIntent()) }
                         },
                         modifier = Modifier.fillMaxWidth().testTag("live_system_voice")
-                    ) { Text("اتكلم بإدخال الصوت في أندرويد") }
+                    ) { Text(t("Talk with Android voice input")) }
                 }
             }
             Spacer(Modifier.height(10.dp))
             if (android.os.Build.VERSION.SDK_INT < 31 && mode != "offline") {
                 NoticeCard(
-                    title = "التعرف أوفلاين مش متاح على أندرويد ${android.os.Build.VERSION.RELEASE}",
-                    body = "التعرف على الكلام أوفلاين محتاج أندرويد 12 أو أحدث، فالخيار ده مقفول على " +
-                        "الموبايل ده. مسار صوت الموبايل والمكالمة المباشرة شغالين."
+                    title = tf(
+                        "Offline recognition is not available on Android %s",
+                        android.os.Build.VERSION.RELEASE
+                    ),
+                    body = t("Offline speech recognition needs Android 12 or newer, so this option is off on this phone. The phone-voice path and the live call both work.")
                 )
                 Spacer(Modifier.height(8.dp))
             }
             NoticeCard(
-                title = "المكالمة بتقف لو خرجت من التطبيق",
-                body = "المكالمة شغالة جوه التطبيق بس. لو رجعت للشاشة الرئيسية أو قفلت الشاشة، " +
-                    "الصوت بيقف والاتصال بيتقفل."
+                title = t("The call stops when you leave the app"),
+                body = t("The call only runs inside the app. If you go back to the home screen or lock the screen, the sound stops and the connection closes.")
             )
             Spacer(Modifier.height(8.dp))
             if (mode == "offline") {
                 NoticeCard(
-                    title = "التعرف على الكلام أوفلاين",
-                    body = "بيستخدم نموذج التعرف على الكلام اللي على الموبايل، من غير نت. " +
-                        "لو الموبايل مفيهوش عربي أوفلاين متحمّل، أو مش بيدعمه، الكلام مش هيتفهم " +
-                        "وهتلاقي رسالة خطأ هنا بدل ما يفضل ساكت. جرّب مسار صوت الموبايل في الحالة دي."
+                    title = t("Offline speech recognition"),
+                    body = t("It uses the speech model that is on the phone, with no network. If the phone has no offline Arabic model, or does not support it, your words will not be understood and you will see an error here instead of silence. Try the phone-voice path in that case.")
                 )
                 Spacer(Modifier.height(8.dp))
             }
             if (mode == "fallback") {
                 NoticeCard(
-                    title = "المسار البديل شغال",
-                    body = "الموبايل بيسمعك بالتعرف على الكلام، والموديل العادي بيرد، والرد بيتقرا بصوتك " +
-                        "المختار. مش محتاج اتصال مباشر بجوجل، بس مش زي المكالمة: بتتكلم وهو بيرد بعدها."
+                    title = t("The fallback path is running"),
+                    body = t("The phone listens with speech recognition, the normal model answers, and the answer is read in the voice you chose. It needs no live connection to Google, but it is not like the call: you speak, then it answers.")
                 )
                 Spacer(Modifier.height(8.dp))
             }
             if (state == LiveSession.State.FAILED && mode == "live") {
                 NoticeCard(
-                    title = "المكالمة المباشرة مش شغالة",
-                    body = detail.ifBlank { "الاتصال بجوجل فشل." } +
-                        " تقدر تكمل بالمسار البديل: الموبايل يسمعك والموديل يرد بصوت."
+                    title = t("The live call is not working"),
+                    body = detail.ifBlank { t("The connection to Google failed.") } + " " +
+                        t("You can carry on with the fallback path: the phone hears you and the model answers in voice.")
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { controller.useFallback() },
                     modifier = Modifier.testTag("live_use_fallback")
-                ) { Text("كمّل بصوت الموبايل") }
+                ) { Text(t("Carry on with the phone voice")) }
                 Spacer(Modifier.height(8.dp))
             }
             if (!hasKey && mode == "live") {
                 NoticeCard(
-                    title = "المكالمة شغالة على موديلك",
-                    body = "المكالمة المباشرة (الصوت الحي) محتاجة مفتاح Gemini. من غيره المكالمة " +
-                        "بتشتغل بالتعرف على الكلام والصوت المختار على الموديل اللي انت مختاره، " +
-                        "فلو الموديل المحلي متحمّل هترد عليك من الموبايل."
+                    title = t("The call runs on your model"),
+                    body = t("The live call (real-time audio) needs a Gemini key. Without one the call runs on speech recognition and the chosen voice with the model you picked, so if the local model is loaded it answers you from the phone.")
                 )
             } else if (!permissionGranted) {
                 NoticeCard(
-                    title = "محتاج إذن الميكروفون",
+                    title = t("The microphone permission is needed"),
                     body = if (permanentDenial) {
-                        "الإذن مرفوض نهائي، فأندرويد مش هيسأل تاني. افتح إعدادات التطبيق واسمح " +
-                            "بالميكروفون من هناك، وبعدها ارجع واضغط جرّب تاني."
+                        t("The permission is permanently refused, so Android will not ask again. Open the app settings and allow the microphone there, then come back and tap try again.")
                     } else {
-                        "من غير إذن الميكروفون مفيش صوت داخل. لما تسمح، المكالمة هتبدأ لوحدها."
+                        t("Without the microphone permission no sound comes in. Once you allow it, the call starts on its own.")
                     }
                 )
                 Spacer(Modifier.height(8.dp))
@@ -392,21 +402,21 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                             }
                         },
                         modifier = Modifier.testTag("live_open_settings")
-                    ) { Text("افتح إعدادات التطبيق") }
+                    ) { Text(t("Open the app settings")) }
                 } else {
                     Button(onClick = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                        Text("اسمح بالميكروفون")
+                        Text(t("Allow the microphone"))
                     }
                 }
             }
             if (stopped.isNotBlank()) {
                 Spacer(Modifier.height(8.dp))
-                NoticeCard(title = "السماع واقف", body = stopped)
+                NoticeCard(title = t("Listening has stopped"), body = stopped)
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = { controller.retry() },
                     modifier = Modifier.testTag("live_retry")
-                ) { Text("جرّب تاني") }
+                ) { Text(t("Try again")) }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -439,7 +449,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(Modifier.size(6.dp))
-                    Text(if (muted) "شغّل الميك" else "اكتم")
+                    Text(if (muted) t("Unmute") else t("Mute"))
                 }
                 Button(
                     onClick = { controller.stop(); onClose() },
@@ -451,7 +461,7 @@ fun LiveCallScreen(container: AppContainer, onClose: () -> Unit) {
                 ) {
                     Icon(Icons.Default.CallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
-                    Text("اقفل")
+                    Text(t("End call"))
                 }
             }
 
@@ -468,16 +478,16 @@ private fun TranscriptCard(heard: String, said: String, state: LiveSession.State
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("سمعت", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(t("Heard"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(
-                heard.ifBlank { "لسه مسمعتش حاجة" },
+                heard.ifBlank { t("Nothing heard yet") },
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(10.dp))
-            Text("بيرد", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+            Text(t("Answering"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             Text(
                 said.ifBlank {
-                    if (state == LiveSession.State.READY) "مستني رد" else "مفيش رد لسه"
+                    if (state == LiveSession.State.READY) t("Waiting for the answer") else t("No answer yet")
                 },
                 style = MaterialTheme.typography.bodyMedium
             )
@@ -492,28 +502,25 @@ private fun PriceCard() {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Text("التكلفة والخصوصية", style = MaterialTheme.typography.labelLarge)
+            Text(t("Cost and privacy"), style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(6.dp))
             Text(
-                "الصوت بيتبعت لجوجل، والرد بيرجع صوت في نفس اللحظة.",
+                t("Audio goes to Google, and the answer comes back as voice at the same moment."),
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "السعر من جوجل: 0.005 دولار لكل دقيقة صوت داخل + 0.018 دولار لكل دقيقة صوت خارج، " +
-                    "يعني حوالي 1.40 دولار في الساعة لو الكلام متبادل. بيتحسب على مفتاح Gemini بتاعك.",
+                t("Google's price: \$0.005 per minute of audio in plus \$0.018 per minute of audio out, about \$1.40 an hour with two-way talk. It is billed to your Gemini key."),
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "لو مفتاحك على الطبقة المجانية، جوجل بتستخدم الصوت عشان تحسّن منتجاتها. " +
-                    "الطبقة المدفوعة مش بتستخدمه كده.",
+                t("If your key is on the free tier, Google uses the audio to improve its products. The paid tier does not."),
                 style = MaterialTheme.typography.bodySmall
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "جوجل بتقفل الجلسة بعد حوالي 15 دقيقة لو الذاكرة مش مضغوطة؛ التطبيق بيوصّل تاني " +
-                    "بنفس المحادثة بدل ما يقفل.",
+                t("Google closes the session after about 15 minutes unless the context is compressed; the app reconnects with the same conversation instead of ending."),
                 style = MaterialTheme.typography.bodySmall
             )
         }
@@ -540,7 +547,9 @@ private fun NoticeCard(title: String, body: String) {
 class LiveCallController(
     private val container: AppContainer,
     /** The Activity the call screen lives in: the recogniser needs an Activity context. */
-    private val activityContext: android.content.Context
+    private val activityContext: android.content.Context,
+    /** Set only by the proof run, so the banner can be photographed without a refusal. */
+    initialLanguageNote: String = ""
 ) : LiveSession.Listener {
 
     /** The active persona's own prompt, filled in by the screen before the call starts. */
@@ -557,6 +566,12 @@ class LiveCallController(
     val mode = MutableStateFlow("live")
     /** Why listening stopped for good, so the screen can say it and offer a retry. */
     val stopped = MutableStateFlow("")
+    /**
+     * What the recogniser refused and which language it listens in instead. It stays on screen
+     * until a listen succeeds in the language he chose: switching language silently is the thing
+     * he objects to, and it was happening on this very screen.
+     */
+    val languageNote = MutableStateFlow(initialLanguageNote)
     /** The screen sets this: drop the keyboard and the caret before the microphone opens. */
     var beforeListen: (() -> Unit)? = null
 
@@ -587,7 +602,7 @@ class LiveCallController(
             start()
         } else {
             state.value = LiveSession.State.READY
-            detail.value = "بحاول أسمع تاني…"
+            detail.value = t("Trying to listen again…")
             fallback?.retry()
         }
     }
@@ -601,7 +616,7 @@ class LiveCallController(
         mode.value = if (offlineOnly) "offline" else "fallback"
         stopped.value = ""
         state.value = LiveSession.State.READY
-        detail.value = "المسار البديل: تعرف على الكلام + الصوت المختار"
+        detail.value = t("Fallback path: speech recognition plus the chosen voice")
         said.value = ""
         val layer = VoiceFallback(
             // The Activity's context, not the application's: a recogniser created with the
@@ -620,6 +635,7 @@ class LiveCallController(
                 state.value = LiveSession.State.FAILED
                 detail.value = reason
             },
+            onLanguageNote = { note -> languageNote.value = note },
             onBeforeListen = { beforeListen?.invoke() }
         )
         fallback = layer
@@ -632,6 +648,8 @@ class LiveCallController(
 
     /** The listening language changed on screen: the next listen asks for the new one. */
     fun reloadLanguage() {
+        // A note about the old language would be a lie about the new one.
+        languageNote.value = ""
         fallback?.reloadLanguage()
     }
 
@@ -655,6 +673,7 @@ class LiveCallController(
     fun useLive() {
         fallback?.stop()
         fallback = null
+        languageNote.value = ""
         mode.value = "live"
         said.value = ""
         state.value = LiveSession.State.CONNECTING
@@ -669,28 +688,17 @@ class LiveCallController(
      * screen and ignored the persona he made active.
      */
     private fun callInstructions(): String {
-        val settings = container.settings.settings.value
-        val language = if (settings.languageMode == com.soultechnologies.soulmindx.core.LanguageMode.AUTO &&
-            settings.detectedLanguage.isNotBlank()
-        ) {
-            runCatching {
-                com.soultechnologies.soulmindx.core.AppLanguage.valueOf(settings.detectedLanguage)
-            }.getOrDefault(settings.language)
-        } else {
-            settings.language
-        }
         val persona = personaPrompt
-        val languageRule = when (language) {
-            com.soultechnologies.soulmindx.core.AppLanguage.ARABIC ->
-                "اتكلم بالعامية المصرية بس وممنوع الفصحى خالص."
-            com.soultechnologies.soulmindx.core.AppLanguage.ENGLISH ->
-                "Speak English only. Do not answer in Arabic."
-        }
         return buildString {
-            appendLine("انت سول مايند، مساعد أحمد عادل من Soul Technologies.")
-            appendLine(languageRule)
-            appendLine("ردودك قصيرة، ولو مش متأكد من حاجة قول إنك مش متأكد.")
-            if (persona.isNotBlank()) appendLine("الشخصية: $persona")
+            appendLine("You are SoulMindX, Ahmed Adel's assistant from Soul Technologies.")
+            // The reply follows what he actually says. The fixed Arabic line this replaces made
+            // an English "hello hello" come back in Arabic.
+            appendLine(com.soultechnologies.soulmindx.voice.CallPrompt.FOLLOW_SPOKEN_LANGUAGE)
+            appendLine("Keep answers short. If you are not sure about something, say you are not sure.")
+            if (persona.isNotBlank()) {
+                appendLine(com.soultechnologies.soulmindx.voice.CallPrompt.PERSONA_KEEPS_LANGUAGE)
+                appendLine(persona)
+            }
         }.trim()
     }
 
@@ -704,8 +712,10 @@ class LiveCallController(
             // through the recogniser and voice path, instead of dead-ending on a key he does not use.
             started = false
             useFallback(offlineOnly = false)
-            detail.value = "مفيش مفتاح Gemini، فالمكالمة شغالة على ${container.settings.settings.value.activeProviderKind.displayName} " +
-                "بالتعرف على الكلام والصوت المختار"
+            detail.value = tf(
+                "No Gemini key, so the call runs on %s with speech recognition and the chosen voice",
+                container.settings.settings.value.activeProviderKind.displayName
+            )
             return
         }
         val audioLayer = LiveAudio(
@@ -714,7 +724,7 @@ class LiveCallController(
         )
         audio = audioLayer
         if (!audioLayer.startPlayback()) {
-            audioUnavailableNote = "السماعة مش متاحة، الرد مش هيبان مسموع"
+            audioUnavailableNote = t("The speaker is not available, so the answer will not be audible")
             detail.value = audioUnavailableNote
         } else {
             audioUnavailableNote = ""
@@ -753,7 +763,7 @@ class LiveCallController(
         started = false
         state.value = LiveSession.State.CLOSED
         audioUnavailableNote = ""
-        detail.value = "المكالمة اتقفلت"
+        detail.value = t("The call is closed")
         level.value = 0f
     }
 
@@ -792,8 +802,7 @@ class LiveCallController(
                 if (layer != null && !layer.startCapture()) {
                     this.state.value = LiveSession.State.FAILED
                     this.detail.value =
-                        "الميكروفون مش راضي يفتح. اقفل أي تطبيق تاني بيستخدمه، واتأكد إن إذن " +
-                            "الميكروفون ممنوح، وجرّب تاني."
+                        t("The microphone will not open. Close any other app that is using it, make sure the microphone permission is granted, and try again.")
                     stopped.value = this.detail.value
                 }
             }
