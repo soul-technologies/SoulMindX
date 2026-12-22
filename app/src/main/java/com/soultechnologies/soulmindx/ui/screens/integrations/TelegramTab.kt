@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.iso
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
 import androidx.compose.foundation.layout.Arrangement
@@ -74,7 +76,7 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(t("Telegram Bot Bridge"), style = MaterialTheme.typography.titleMedium)
                     Text(
-                        t("Status") + ": ${state.statusText}${if (cfg.botUsername.isNotBlank() && state.botUsername.isBlank()) " (${cfg.botUsername})" else ""}",
+                        t("Status") + ": " + iso("${state.statusText}${if (cfg.botUsername.isNotBlank() && state.botUsername.isBlank()) " (${cfg.botUsername})" else ""}"),
                         style = MaterialTheme.typography.labelMedium,
                         color = if (state.isRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -183,7 +185,7 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
-                            "${entry.direction} • chat ${entry.chatId}",
+                            tf("%s • chat %s", t(entry.direction), entry.chatId),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (entry.direction == "BLOCKED" || entry.direction == "ERR") MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.primary
@@ -195,4 +197,4 @@ fun TelegramTab(viewModel: IntegrationsViewModel) {
             }
         }
     }
-}
+                        }
