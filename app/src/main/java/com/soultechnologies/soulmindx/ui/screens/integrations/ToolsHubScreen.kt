@@ -45,10 +45,13 @@ fun ToolsHubScreen(
     integrationsVm: IntegrationsViewModel,
     settingsVm: SettingsViewModel,
     onRunPrompt: (ConversationKind, String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // A caller can open straight on a tab. The proof run uses it to photograph the on-device
+    // self-test card, which otherwise needs three taps to reach.
+    initialTab: Int = 0
 ) {
     val tabs = listOf("MCP", "My tools", "Telegram", "SSH/SFTP", "Device", "GGUF", "Automate")
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var selectedTab by rememberSaveable { mutableIntStateOf(initialTab.coerceIn(0, tabs.lastIndex)) }
     val busyLabel by integrationsVm.busyLabel.collectAsStateWithLifecycle()
 
     Column(modifier = modifier.fillMaxSize()) {
