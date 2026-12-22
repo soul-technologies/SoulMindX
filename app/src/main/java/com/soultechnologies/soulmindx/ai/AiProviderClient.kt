@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ai
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import com.soultechnologies.soulmindx.core.AppBranding
 import com.soultechnologies.soulmindx.core.AppLogger
@@ -81,7 +83,7 @@ class AiProviderClient(
     fun streamChat(config: AiRequestConfig): Flow<AiStreamEvent> = flow {
         val started = System.currentTimeMillis()
         if (config.kind.requiresApiKey && config.apiKey.isBlank()) {
-            emit(AiStreamEvent.Failed("Missing API key for ${config.kind.displayName}. Add one in Settings → Providers."))
+            emit(AiStreamEvent.Failed(tf("Missing API key for %s. Add one in Settings → Providers.", config.kind.displayName)))
             return@flow
         }
 
@@ -99,7 +101,7 @@ class AiProviderClient(
             }
         }.getOrElse { err ->
             AppLogger.error("AiProviderClient", "Request build failed for ${config.kind}", err)
-            emit(AiStreamEvent.Failed("Could not build request: ${err.message}"))
+            emit(AiStreamEvent.Failed(tf("Could not build request: %s", err.message)))
             return@flow
         }
 
@@ -117,7 +119,7 @@ class AiProviderClient(
                 }
                 val source = response.body?.byteStream()
                     ?: run {
-                        emit(AiStreamEvent.Failed("Empty response body from ${config.kind.displayName}."))
+                        emit(AiStreamEvent.Failed(tf("Empty response body from %s.", config.kind.displayName)))
                         return@flow
                     }
                 BufferedReader(InputStreamReader(source, Charsets.UTF_8)).use { reader ->
@@ -184,13 +186,13 @@ class AiProviderClient(
                         builder.build()
                     }
                     // There is no server to test: the on-device model is checked by loading it.
-                    ProviderKind.ON_DEVICE -> error("The on-device model has no server to connect to. Load it from the GGUF screen.")
+                    ProviderKind.ON_DEVICE -> error(t("The on-device model has no server to connect to. Load it from the GGUF screen."))
                 }
                 sharedHttpClient.newCall(req).execute().use { resp ->
                     if (resp.isSuccessful) {
-                        "Connected (HTTP ${resp.code})"
+                        tf("Connected (HTTP %s)", resp.code)
                     } else {
-                        error("HTTP ${resp.code} ${resp.message}")
+                        error(tf("HTTP %s %s", resp.code, resp.message))
                     }
                 }
             }.onFailure { err ->
