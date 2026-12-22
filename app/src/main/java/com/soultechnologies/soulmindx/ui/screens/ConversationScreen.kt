@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens
+import com.soultechnologies.soulmindx.ui.i18n.iso
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import androidx.compose.foundation.Image
@@ -626,7 +627,7 @@ private fun ConversationEmptyState(
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = if (isCode) "Coding inside $activeProjectName"
+                        text = if (isCode) t("Coding inside ") + iso(activeProjectName)
                         else t("Everyday research, writing & architecture"),
                         style = MaterialTheme.typography.bodyMedium,
                         color = Color(0xFFCBD2DF)
