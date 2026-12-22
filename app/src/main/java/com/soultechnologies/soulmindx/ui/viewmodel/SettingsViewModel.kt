@@ -83,7 +83,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             if (setActive) {
                 settingsRepo.updateProvider(kind, model.ifBlank { kind.defaultModel }, baseUrl)
             }
-            _snackbar.tryEmit("Saved ${kind.displayName}")
+            _snackbar.tryEmit(tf("Saved %s", kind.displayName))
         }
     }
 
@@ -140,26 +140,26 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 triggers = triggers,
                 isPinned = pinned
             )
-            _snackbar.tryEmit("Memory saved")
+            _snackbar.tryEmit(t("Memory saved"))
         }
     }
 
     fun deleteMemory(id: String) = viewModelScope.launch {
         repo.deleteMemory(id)
-        _snackbar.tryEmit("Memory deleted")
+        _snackbar.tryEmit(t("Memory deleted"))
     }
 
     fun createAgent(name: String, description: String, instructions: String, tone: String, useMemory: Boolean) {
         if (name.isBlank()) return
         viewModelScope.launch {
             repo.upsertAgent(name, description, instructions, tone, useMemory)
-            _snackbar.tryEmit("Agent created")
+            _snackbar.tryEmit(t("Agent created"))
         }
     }
 
     fun deleteAgent(id: String) = viewModelScope.launch {
         repo.deleteCustomAgent(id)
-        _snackbar.tryEmit("Agent deleted")
+        _snackbar.tryEmit(t("Agent deleted"))
     }
 
     fun saveAutomation(title: String, prompt: String, frequency: AutomationFrequency, targetKind: ConversationKind) {
@@ -178,7 +178,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
             )
             repo.upsertAutomation(entity)
             AutomationWorker.schedule(container.context, entity)
-            _snackbar.tryEmit("Automation scheduled")
+            _snackbar.tryEmit(t("Automation scheduled"))
         }
     }
 
@@ -200,18 +200,18 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     /** Runs the automation once, right now, in the background — the same worker the schedule uses. */
     fun runAutomationNow(entity: AutomationEntity) = viewModelScope.launch {
         AutomationWorker.runOnce(container.context, entity)
-        _snackbar.tryEmit("Running \"${entity.title}\" now")
+        _snackbar.tryEmit(tf("Running \"%s\" now", entity.title))
     }
 
     fun deleteAutomation(id: String) = viewModelScope.launch {
         AutomationWorker.cancel(container.context, id)
         repo.deleteAutomation(id)
-        _snackbar.tryEmit("Automation deleted")
+        _snackbar.tryEmit(t("Automation deleted"))
     }
 
     fun clearDiagnostics() {
         AppLogger.clear()
-        _snackbar.tryEmit("Diagnostics log cleared")
+        _snackbar.tryEmit(t("Diagnostics log cleared"))
     }
 
     private fun computeNextRun(frequency: AutomationFrequency): Long? {
