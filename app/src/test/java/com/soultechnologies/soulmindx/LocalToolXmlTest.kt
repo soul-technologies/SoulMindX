@@ -112,6 +112,37 @@ class LocalToolXmlTest {
     }
 
     @Test
+    fun theToolsFollowTheRequest() {
+        val specs = listOf(
+            ToolSpec("open_app", "Open an installed app by name.", "{}"),
+            ToolSpec("create_reminder", "Create a reminder.", "{}"),
+            ToolSpec("write_file", "Write a file.", "{}"),
+            ToolSpec("screen_read", "Read what is on the screen.", "{}"),
+            ToolSpec("screen_tap", "Tap something on the screen.", "{}"),
+            ToolSpec("run_shell", "Run a shell command.", "{}"),
+            ToolSpec("dial", "Dial a phone number.", "{}"),
+            ToolSpec("flashlight", "Turn the torch on or off.", "{}"),
+            ToolSpec("volume", "Set the media volume.", "{}"),
+        )
+        val open = LocalToolSelection.forRequest("open soultermx", specs, LocalToolSelection.chatOrder()).map { it.name }
+        assertTrue(open.toString(), open.contains("open_app"))
+        assertFalse(open.toString(), open.contains("run_shell"))
+
+        // A screen action always brings the ability to read the screen with it.
+        val tap = LocalToolSelection.forRequest("tap the second button", specs, LocalToolSelection.chatOrder()).map { it.name }
+        assertTrue(tap.toString(), tap.contains("screen_tap"))
+        assertTrue(tap.toString(), tap.contains("screen_read"))
+
+        val reminder = LocalToolSelection.forRequest("\u0641\u0643\u0631\u0646\u064a \u0623\u0634\u062a\u0631\u064a \u0644\u0628\u0646", specs, LocalToolSelection.chatOrder()).map { it.name }
+        assertTrue(reminder.toString(), reminder.contains("create_reminder"))
+
+        // Nothing matched: the eight that cover a phone, never an empty set.
+        val nothing = LocalToolSelection.forRequest("hello there", specs, LocalToolSelection.chatOrder())
+        assertEquals(LocalToolSelection.LIMIT, nothing.size)
+        assertTrue(nothing.any { it.name == "open_app" })
+    }
+
+    @Test
     fun theToolSetForAPhoneModelIsSmallAndOrdered() {
         val specs = listOf("list_files", "read_file", "run_shell", "open_app", "dial", "flashlight", "volume")
             .map { ToolSpec(it, it, "{}") }
