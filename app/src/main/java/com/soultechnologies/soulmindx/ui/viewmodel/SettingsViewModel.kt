@@ -158,8 +158,34 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun deleteAgent(id: String) = viewModelScope.launch {
-        repo.deleteCustomAgent(id)
-        _snackbar.tryEmit(t("Agent deleted"))
+        repo.deleteAgent(id)
+        _snackbar.tryEmit(t("Persona deleted"))
+    }
+
+    /** Saves the edits he made to a persona, keeping its id so the active pick stays valid. */
+    fun updateAgent(
+        existing: com.soultechnologies.soulmindx.data.db.ChatAgentEntity,
+        name: String,
+        persona: String,
+        prompt: String
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            repo.saveAgent(
+                existing.copy(
+                    name = name,
+                    description = persona,
+                    instructions = prompt,
+                    isBuiltIn = false
+                )
+            )
+            _snackbar.tryEmit(t("Persona saved"))
+        }
+    }
+
+    fun duplicateAgent(agent: com.soultechnologies.soulmindx.data.db.ChatAgentEntity) = viewModelScope.launch {
+        repo.duplicateAgent(agent)
+        _snackbar.tryEmit(t("Persona duplicated"))
     }
 
     fun saveAutomation(title: String, prompt: String, frequency: AutomationFrequency, targetKind: ConversationKind) {
