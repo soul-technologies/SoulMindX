@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
 import android.content.Intent
@@ -83,11 +84,11 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     Text(
                         "Shizuku: ${
                             when {
-                                status.shizukuServiceBound -> "Bound & ready (UID ${status.shizukuUid ?: "?"})"
-                                status.shizukuPermissionGranted -> "Permission granted (tap Bind)"
-                                status.shizukuRunning -> "Running (needs permission)"
-                                status.shizukuInstalled -> "Installed, not started"
-                                else -> "Not installed"
+                                status.shizukuServiceBound -> tf("Bound & ready (UID %s)", status.shizukuUid ?: "?")
+                                status.shizukuPermissionGranted -> t("Permission granted (tap Bind)")
+                                status.shizukuRunning -> t("Running (needs permission)")
+                                status.shizukuInstalled -> t("Installed, not started")
+                                else -> t("Not installed")
                             }
                         }",
                         style = MaterialTheme.typography.labelMedium,
@@ -108,7 +109,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         color = if (status.rootBinaryPath != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "USB Debugging: ${if (status.usbDebuggingEnabled) "ON" else "OFF"} • Wireless Debugging: ${if (status.wirelessDebuggingEnabled) "ON" else "OFF"}",
+                        tf("USB Debugging: %s • Wireless Debugging: %s", if (status.usbDebuggingEnabled) t("ON") else t("OFF"), if (status.wirelessDebuggingEnabled) t("ON") else t("OFF")),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -138,9 +139,9 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                         Text(t("Wireless debugging (on-device ADB)"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                         Text(
                             when {
-                                adb.connected -> "Connected (uid ${adb.uid ?: "?"})"
-                                adb.paired -> "Paired"
-                                else -> "Not paired"
+                                adb.connected -> tf("Connected (uid %s)", adb.uid ?: "?")
+                                adb.paired -> t("Paired")
+                                else -> t("Not paired")
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = if (adb.connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
@@ -223,11 +224,11 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                             FilterChip(
                                 selected = selectedBackend == backend,
                                 onClick = { selectedBackend = backend },
-                                label = { Text(backend.label) }
+                                label = { Text(backend.displayLabel) }
                             )
                         }
                     }
-                    Text(selectedBackend.description, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(selectedBackend.displayDescription, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     OutlinedTextField(
                         value = command,
                         onValueChange = { command = it },
@@ -248,7 +249,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                     ) {
                         Icon(Icons.Default.PlayArrow, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(t("Run via") + " " + selectedBackend.label)
+                        Text(t("Run via") + " " + selectedBackend.displayLabel)
                     }
                 }
             }
@@ -258,14 +259,14 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(t("Command History") + " (${history.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    TextButton(onClick = viewModel::clearShellHistory) { Text("Clear") }
+                    TextButton(onClick = viewModel::clearShellHistory) { Text(t("Clear")) }
                 }
             }
             items(history, key = { it.id }) { rec ->
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(
-                            "${rec.backend.label} • exit ${rec.exitCode} • ${rec.durationMs}ms",
+                            tf("%s • exit %s • %sms", rec.backend.displayLabel, rec.exitCode, rec.durationMs),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (rec.exitCode == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
@@ -281,11 +282,11 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
     pendingConfirm?.let { (backend, cmd) ->
         AlertDialog(
             onDismissRequest = { pendingConfirm = null },
-            title = { Text("Confirm ${backend.label} Command") },
+            title = { Text(tf("Confirm %s Command", backend.displayLabel)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        "Privileged commands run outside the app sandbox. Only execute commands you trust:",
+                        t("Privileged commands run outside the app sandbox. Only execute commands you trust:"),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Text(cmd, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
@@ -295,9 +296,9 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                 Button(onClick = {
                     viewModel.executeShellCommand(backend, cmd)
                     pendingConfirm = null
-                }) { Text("Execute") }
+                }) { Text(t("Execute")) }
             },
-            dismissButton = { TextButton(onClick = { pendingConfirm = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { pendingConfirm = null }) { Text(t("Cancel")) } }
         )
     }
 }
