@@ -604,6 +604,10 @@ class LiveCallController(
             onBeforeListen = { beforeListen?.invoke() }
         )
         fallback = layer
+        // The timer belongs to the call, not to the socket: on his phone the call runs on the
+        // fallback path, and the counter sat at 00:00 for the whole conversation.
+        running = true
+        startTicker()
         layer.start()
     }
 
