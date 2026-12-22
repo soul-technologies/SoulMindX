@@ -1,4 +1,7 @@
 package com.soultechnologies.soulmindx.ui.components
+import kotlinx.serialization.decodeFromString
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.core.ToolActivity
 import com.soultechnologies.soulmindx.ui.components.LtrText
 
 import androidx.compose.animation.AnimatedVisibility
@@ -162,6 +165,16 @@ fun MessageBubble(
                     }
                 }
             }
+        }
+
+        val toolTrace = remember(message.toolsJson) {
+            runCatching {
+                kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+                    .decodeFromString<List<ToolActivity>>(message.toolsJson)
+            }.getOrDefault(emptyList())
+        }
+        if (!isUser && toolTrace.isNotEmpty()) {
+            ToolTrace(toolTrace)
         }
 
         if (localAnsweredWithoutTool) {
@@ -337,4 +350,73 @@ private fun splitCodeFences(raw: String): List<Pair<Boolean, String>> {
     }
     if (buf.isNotEmpty()) result.add(inCode to buf.toString())
     return if (result.isEmpty()) listOf(false to raw) else result
+}
+
+/**
+ * What a run actually did, under the reply.
+ *
+ * A Code turn used to show a progress bar and then text, with no record of the file it wrote or
+ * the command it ran - the activity was collected and stored but never shown. Two lines are
+ * visible, the rest behind a tap, so a long run does not push the answer off the screen.
+ */
+@Composable
+private fun ToolTrace(tools: List<ToolActivity>) {
+    var expanded by remember { mutableStateOf(false) }
+    val shown = if (expanded) tools else tools.take(2)
+    Column(
+        modifier = Modifier
+            .padding(top = 6.dp, start = 4.dp, end = 4.dp)
+            .testTag("tool_trace"),
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            t("What it did"),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        shown.forEach { tool ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    if (tool.isError) Icons.Default.ErrorOutline else Icons.Default.Terminal,
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = if (tool.isError) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(
+                    tool.name,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (tool.isError) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurface
+                )
+                if (tool.target.isNotBlank()) {
+                    Spacer(Modifier.width(5.dp))
+                    LtrText(
+                        text = tool.target,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+            if (expanded && tool.summary.isNotBlank()) {
+                LtrText(
+                    text = tool.summary.lineSequence().take(3).joinToString("\n"),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 18.dp)
+                )
+            }
+        }
+        if (tools.size > 2) {
+            Text(
+                if (expanded) t("Hide") else tf("Show all (%s)", tools.size),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.clickable { expanded = !expanded }
+            )
+        }
+    }
 }
