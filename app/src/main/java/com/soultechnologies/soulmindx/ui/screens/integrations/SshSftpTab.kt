@@ -118,7 +118,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(profile.name, style = MaterialTheme.typography.titleMedium)
                             Text(
-                                "${profile.username}@${profile.host}:${profile.port} • ${profile.authType.label}",
+                                tf("%s@%s:%s • %s", profile.username, profile.host, profile.port, profile.authType.displayLabel),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -334,14 +334,14 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        if (changed) "${prompt.host}:${prompt.port} presented a DIFFERENT host key. Only pin if you rebuilt or rotated the server."
-                        else "First connection to ${prompt.host}:${prompt.port}. Confirm and pin its SHA-256 fingerprint:",
+                        if (changed) tf("%s:%s presented a DIFFERENT host key. Only pin if you rebuilt or rotated the server.", prompt.host, prompt.port)
+                        else tf("First connection to %s:%s. Confirm and pin its SHA-256 fingerprint:", prompt.host, prompt.port),
                         style = MaterialTheme.typography.bodySmall
                     )
                     if (changed) {
-                        Text("Expected:\n${prompt.previousFingerprint}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                        Text(tf("Expected:\n%s", prompt.previousFingerprint), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                     }
-                    Text("Received:\n${prompt.fingerprintSha256}", style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
+                    Text(tf("Received:\n%s", prompt.fingerprintSha256), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
                 }
             },
             confirmButton = {
