@@ -32,7 +32,11 @@ jobs:
       - name: Install v1.4.0, then v1.4.1 over it
         uses: ReactiveCircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          # API 30 x86_64 rather than 29: the published APK ships arm64-v8a only, and the
+          # API 30 image is the oldest one that runs arm64 libraries through translation.
+          # The phone runs Android 10; this run is about the install and the data, not the
+          # Android version, and it is an emulator figure either way.
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
@@ -43,6 +47,9 @@ jobs:
             pkg=com.aistudio.soulmindx.krvztp
             adb wait-for-device
             adb shell 'while [ "$(getprop sys.boot_completed)" != "1" ]; do sleep 2; done'
+
+            echo "== 0. what the device can run"
+            adb shell getprop ro.product.cpu.abilist | tr -d '\r'
 
             echo "== 1. a fresh install of the published v1.4.0"
             adb install -r /tmp/old.apk
