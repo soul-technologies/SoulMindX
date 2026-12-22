@@ -146,7 +146,7 @@ fun MessageBubble(
                         }
                         if (message.latencyMs > 0L) {
                             Text(
-                                text = String.format("%.1fs", message.latencyMs / 1000f),
+                                text = String.format(java.util.Locale.US, "%.1fs", message.latencyMs / 1000f),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -264,7 +264,7 @@ fun ThinkingAccordion(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = if (durationMs > 0L) "Thought • ${String.format("%.1fs", durationMs / 1000f)}" else "Thinking…",
+                    text = if (durationMs > 0L) "Thought • ${String.format(java.util.Locale.US, "%.1fs", durationMs / 1000f)}" else "Thinking…",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f)
