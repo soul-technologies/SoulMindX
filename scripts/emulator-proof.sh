@@ -330,6 +330,12 @@ adb shell "am start -S -n $MAIN --es app_language ENGLISH --ez open_call true \
   --es call_note 'The recogniser refused ar-EG and is listening in the phone language now'" > /dev/null 2>&1
 sleep 7
 shot call-language-note
+# The on-device self-test card: one button that tells him what his phone can do. It sits on the
+# GGUF tab of the Tools hub, which is tab 5, and it is photographed in Arabic because that is the
+# language he reads the verdict in.
+adb shell am start -S -n "$MAIN" --es app_language ARABIC --ei integrations_tab 5 > /dev/null 2>&1
+sleep 6
+shot local-self-test
 # Voice & persona: the sample buttons, the pace and the full voice list.
 adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei settings_tab 2 > /dev/null 2>&1
 sleep 6
