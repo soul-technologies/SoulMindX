@@ -220,8 +220,10 @@ fun displayModelName(model: String): String {
 }
 
 /**
- * The same line, plus the measured speed when this phone's own engine answered. A local run
- * that reports no speed leaves the line as it was rather than printing a zero.
+ * The same line, plus the measured speed when this phone's own engine answered. The number is
+ * the decode rate, after the first word: loading the model and reading the prompt are not the
+ * model's speed and are reported separately as the wait before the first word. A local run that
+ * reports no speed leaves the line as it was rather than printing a zero.
  */
 fun ProviderKind.badge(model: String, tokensPerSecond: Double): String {
     val name = if (this == ProviderKind.ON_DEVICE && model.isNotBlank()) {
