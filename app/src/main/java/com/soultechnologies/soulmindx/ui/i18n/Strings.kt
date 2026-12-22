@@ -771,4 +771,10 @@ private val Arabic: Map<String, String> = mapOf(
         "This engine could not start, so the sample did not play." to "المحرك ده مشتغلش، فالعيّنة ماشتغلتش.",
         "The engine refused this voice, so the sample did not play." to "المحرك رفض الصوت ده، فالعيّنة ماشتغلتش.",
         "The voice did not run" to "الصوت مشتغلش",
+        "Who speaks this language" to "مين اللي بيتكلم باللغة دي",
+        "Gemini voice" to "صوت Gemini",
+        "This phone's voice" to "صوت الموبايل",
+        "Gemini needs the network and your key. The engine below speaks if it cannot." to "صوت Gemini محتاج نت ومفتاحك. المحرك اللي تحت هو اللي بيسمع لو مقدرش.",
+        "This phone's own engine speaks, with no network and no key." to "محرك الموبايل نفسه هو اللي بيسمع، من غير نت ومن غير مفتاح.",
+        "Gemini voice · falls back to %s" to "صوت Gemini · بيرجع لـ %s",
 )
