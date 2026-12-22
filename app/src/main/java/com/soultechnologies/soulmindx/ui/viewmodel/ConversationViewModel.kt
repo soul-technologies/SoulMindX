@@ -14,6 +14,7 @@ import com.soultechnologies.soulmindx.core.ConversationKind
 import com.soultechnologies.soulmindx.core.MessageRole
 import com.soultechnologies.soulmindx.core.PermissionMode
 import com.soultechnologies.soulmindx.core.ProviderKind
+import com.soultechnologies.soulmindx.core.ReplyLanguage
 import com.soultechnologies.soulmindx.core.badge
 import com.soultechnologies.soulmindx.core.ToolActivity
 import com.soultechnologies.soulmindx.data.db.ChatAgentEntity
@@ -338,6 +339,7 @@ class ConversationViewModel(
             val accumulatedText = StringBuilder()
             val accumulatedThinking = StringBuilder()
             val toolActivities = mutableListOf<ToolActivity>()
+            var finished = false
             val projectFolder = repo.getProject(currentSettings.activeProjectId)?.folderName ?: "starter-app"
             val registry = container.builtinTools.build(projectFolder, currentSettings.permissionMode)
             _streamState.value = StreamState(isStreaming = true, sessionId = sessionId)
@@ -403,16 +405,7 @@ class ConversationViewModel(
                     is ChatEvent.AssistantTurn -> Unit
                     is ChatEvent.Done -> {
                         _streamState.value = StreamState()
-                        repo.addMessage(
-                            sessionId = sessionId,
-                            role = MessageRole.ASSISTANT,
-                            text = accumulatedText.toString().ifBlank { t("(No response text returned.)") },
-                            thinking = accumulatedThinking.toString(),
-                            thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
-                            latencyMs = System.currentTimeMillis() - startedAt,
-                            modelUsed = provider.badge(model, localSpeed(provider)) + localTiming(provider),
-                            tools = toolActivities.toList()
-                        )
+                        finished = true
                     }
                     is ChatEvent.Failed -> {
                         _streamState.value = StreamState()
@@ -427,6 +420,55 @@ class ConversationViewModel(
                         _snackbar.tryEmit(event.message)
                     }
                 }
+            }
+            if (finished) {
+                // One bounded re-ask when the answer came back in the wrong script. The rule is
+                // in the prompt already; a small model can still ignore it, and showing him an
+                // Arabic answer to an English question is worse than one more request.
+                if (ReplyLanguage.mismatched(text, accumulatedText.toString())) {
+                    AppLogger.info(
+                        "ReplyLanguage",
+                        "answer came back in the wrong script for \"${text.take(60)}\"; asking once more"
+                    )
+                    accumulatedText.clear()
+                    accumulatedThinking.clear()
+                    _streamState.value = StreamState(isStreaming = true, sessionId = sessionId)
+                    runCatching {
+                        container.chatEngine.run(
+                            AiRequestConfig(
+                                kind = provider,
+                                baseUrl = baseUrl,
+                                model = model,
+                                apiKey = apiKey,
+                                systemPrompt = systemPrompt + "\n" + ReplyLanguage.retryNote(text),
+                                messages = history
+                            ),
+                            registry
+                        ).collect { event ->
+                            when (event) {
+                                is ChatEvent.Text -> {
+                                    accumulatedText.append(event.delta)
+                                    _streamState.value = _streamState.value.copy(text = accumulatedText.toString())
+                                }
+                                is ChatEvent.Thinking -> accumulatedThinking.append(event.delta)
+                                is ChatEvent.Done -> _streamState.value = StreamState()
+                                is ChatEvent.Failed -> AppLogger.warn("ReplyLanguage", event.message)
+                                else -> Unit
+                            }
+                        }
+                    }
+                    _streamState.value = StreamState()
+                }
+                repo.addMessage(
+                    sessionId = sessionId,
+                    role = MessageRole.ASSISTANT,
+                    text = accumulatedText.toString().ifBlank { t("(No response text returned.)") },
+                    thinking = accumulatedThinking.toString(),
+                    thinkingMs = if (accumulatedThinking.isNotEmpty()) System.currentTimeMillis() - startedAt else 0L,
+                    latencyMs = System.currentTimeMillis() - startedAt,
+                    modelUsed = provider.badge(model, localSpeed(provider)) + localTiming(provider),
+                    tools = toolActivities.toList()
+                )
             }
             } finally {
                 statusWatch.cancel()
@@ -473,12 +515,8 @@ class ConversationViewModel(
         val sb = StringBuilder()
         val agent = agents.value.firstOrNull { it.id == _selectedAgentId.value }
         sb.appendLine("You are ${AppBranding.APP_NAME}, an intelligent Android ${if (kind == ConversationKind.CODE) "coding" else "chat"} assistant.")
-        // The answer follows the language of the message. Forcing the app's language made an
-        // English question come back in Arabic, which is worse than a wrong guess.
-        sb.appendLine("Reply in the language of the user's message. Do not translate your own answer.")
-        // He speaks Egyptian and does not want Modern Standard Arabic. Said in the prompt, not
-        // left to the model's choice: a 1.7B model answers in Fusha by default.
-        sb.appendLine("When you answer in Arabic, use Egyptian colloquial Arabic only. Never answer in Modern Standard Arabic.")
+        // The language rule used to sit here, at the top, where the Arabic persona buried it and
+        // an English message came back in Arabic. It is the last line of the prompt now.
         if (agent != null && agent.instructions.isNotBlank()) {
             // A 1.7B model on a phone reads a page of instructions slowly and answers worse for
             // it, so the local prompt keeps the first couple of lines and drops the rest.
@@ -511,6 +549,10 @@ class ConversationViewModel(
         if (mcpSummary.isNotBlank()) {
             sb.appendLine(mcpSummary)
         }
+        // Last, and pinned to this message. A small model follows the language of the prompt it
+        // read rather than the language of what he typed, and the persona above is in Arabic, so
+        // the rule that decides the answer's language comes last and says it outranks the rest.
+        sb.appendLine(ReplyLanguage.promptTail(query))
         return sb.toString().trim()
     }
 
