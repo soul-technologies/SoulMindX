@@ -110,6 +110,15 @@ class ConversationViewModel(
         _selectedAgentId.value = id
     }
 
+    init {
+        // The persona he made active in Settings is the one a conversation starts with, so the
+        // prompt the model is given is the one he chose rather than whichever row came first.
+        viewModelScope.launch {
+            val active = settingsFlow.value.activeProfileId
+            if (active.isNotBlank()) _selectedAgentId.value = active
+        }
+    }
+
     fun updateDraft(value: String) {
         _draft.value = value
     }
