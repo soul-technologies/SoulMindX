@@ -33,11 +33,29 @@ data class LocalRun(
     val seconds: Double,
     val firstTokenSeconds: Double,
 ) {
-    val tokensPerSecond: Double get() = if (seconds > 0) generatedTokens / seconds else 0.0
+    /**
+     * Tokens per second after the first word: the model's speed. It used to divide the reply by
+     * the whole turn, loading and prompt processing included, which read 0.2 tok/s on a phone
+     * that was writing perfectly well and made the app look broken.
+     */
+    val tokensPerSecond: Double
+        get() {
+            val decode = (seconds - firstTokenSeconds).coerceAtLeast(0.001)
+            return if (generatedTokens > 1) (generatedTokens - 1) / decode else 0.0
+        }
+
+    /** Everything before the first word: loading the model and reading the prompt. */
+    val promptSeconds: Double get() = firstTokenSeconds
 }
 
 /** Whether a model file fits this phone's memory, and the sentence to show him. */
-data class ModelFit(val totalRamMb: Long, val fileMb: Long, val fits: Boolean, val note: String)
+data class ModelFit(
+    val totalRamMb: Long,
+    val freeRamMb: Long,
+    val fileMb: Long,
+    val fits: Boolean,
+    val note: String,
+)
 
 /**
  * The local model as a transport for SoulMindX's own chat engine.
@@ -105,6 +123,10 @@ class LocalTransport(private val context: Context) {
         fun emit(event: LocalEvent) {
             when (event) {
                 is LocalEvent.Text -> {
+                    // The clock starts on the first word, not on the first callback: the engine
+                    // reports "Loading model" and "Processing conversation" through the same
+                    // channel, which is why this used to print 0.0s every time.
+                    if (firstTokenAt.get() == 0L) firstTokenAt.set(System.currentTimeMillis())
                     text.append(event.delta)
                     pending.append(event.delta)
                     val now = System.currentTimeMillis()
@@ -146,7 +168,6 @@ class LocalTransport(private val context: Context) {
                     config.model.toByteArray(Charsets.UTF_8),
                     object : LocalNative.ChatCallback {
                         override fun onEvent(bytes: ByteArray): Boolean {
-                            if (firstTokenAt.get() == 0L) firstTokenAt.set(System.currentTimeMillis())
                             splitter.events(bytes.toString(Charsets.UTF_8)).forEach(::emit)
                             return true
                         }
@@ -270,18 +291,22 @@ internal object ModelFiles {
         val info = android.app.ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
         val totalMb = info.totalMem / (1024 * 1024)
+        // Free RAM, not total: on a 4GB phone with 900MB free, a 1.1GB model plus its KV cache
+        // does not fit, and the old check against total memory told him it did and then thrashed.
+        val freeMb = info.availMem / (1024 * 1024)
         val fileMb = bytes / (1024 * 1024)
         // Weights plus roughly a quarter again for the KV cache and runtime buffers.
         val needed = (fileMb * 1.25).toLong() + 128
-        val fits = needed < totalMb
+        val fits = needed < freeMb
         return ModelFit(
             totalRamMb = totalMb,
+            freeRamMb = freeMb,
             fileMb = fileMb,
             fits = fits,
             note = if (fits) {
-                "Needs about ${needed}MB of ${totalMb}MB."
+                "Needs about ${needed}MB, and ${freeMb}MB is free of ${totalMb}MB."
             } else {
-                "Too big for this phone: about ${needed}MB needed of ${totalMb}MB. A smaller quantisation or a smaller model will run."
+                "Too big for this phone right now: about ${needed}MB needed and ${freeMb}MB free of ${totalMb}MB. Close other apps, or use a smaller quantisation or a smaller model."
             },
         )
     }
