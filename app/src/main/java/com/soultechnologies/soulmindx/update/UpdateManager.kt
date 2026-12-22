@@ -87,11 +87,11 @@ class UpdateManager(private val context: Context) {
         _state.value = State.Checking
         val release = runCatching { fetchLatest() }.getOrElse { error ->
             return@withContext finish(
-                State.Failed(error.message ?: "Could not reach GitHub. Check the connection and try again.")
+                State.Failed(error.message ?: t("Could not reach GitHub. Check the connection and try again."))
             )
         }
         if (release == null) {
-            return@withContext finish(State.Failed("No release with an APK was found on GitHub."))
+            return@withContext finish(State.Failed(t("No release with an APK was found on GitHub.")))
         }
         val current = installedVersion
         if (!isNewer(release.tag, current)) return@withContext finish(State.UpToDate)
@@ -146,7 +146,7 @@ class UpdateManager(private val context: Context) {
             _state.value
         }.getOrElse { error ->
             partial.delete()
-            _state.value = State.Failed(error.message ?: "The download failed.")
+            _state.value = State.Failed(error.message ?: t("The download failed."))
             _state.value
         }
     }
@@ -159,7 +159,7 @@ class UpdateManager(private val context: Context) {
         val uri: Uri = runCatching {
             FileProvider.getUriForFile(context, "${context.packageName}.updates", file)
         }.getOrElse {
-            _state.value = State.Failed("Could not hand the file to the installer: ${it.message}")
+            _state.value = State.Failed(tf("Could not hand the file to the installer: %s", it.message))
             return _state.value
         }
         val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -172,7 +172,7 @@ class UpdateManager(private val context: Context) {
             _state.value
         }.getOrElse {
             _state.value = State.Failed(
-                "Android refused to open the installer. Allow \"Install unknown apps\" for this app and try again."
+                t("Android refused to open the installer. Allow \"Install unknown apps\" for this app and try again.")
             )
             _state.value
         }
@@ -223,19 +223,19 @@ class UpdateManager(private val context: Context) {
             PackageManager.GET_SIGNATURES
         }
         val archive = runCatching { manager.getPackageArchiveInfo(file.absolutePath, flags) }.getOrNull()
-            ?: return "The downloaded file is not an installable app."
+            ?: return t("The downloaded file is not an installable app.")
         if (archive.packageName != context.packageName) {
-            return "The download is a different app (${archive.packageName}), so it was discarded."
+            return tf("The download is a different app (%s), so it was discarded.", archive.packageName)
         }
         val installed = runCatching {
             manager.getPackageInfo(context.packageName, flags)
-        }.getOrNull() ?: return "Could not read this app's own signing key."
-        val mine = certDigests(installed).firstOrNull() ?: return "This app reports no signing key."
+        }.getOrNull() ?: return t("Could not read this app's own signing key.")
+        val mine = certDigests(installed).firstOrNull() ?: return t("This app reports no signing key.")
         val theirs = certDigests(archive).firstOrNull()
-            ?: return "The downloaded app reports no signing key."
+            ?: return t("The downloaded app reports no signing key.")
         if (mine != theirs) {
-            return "The update is signed with a different key, so Android would refuse it. " +
-                "Nothing was installed; download the release from GitHub instead."
+            return t("The update is signed with a different key, so Android would refuse it. " +
+                "Nothing was installed; download the release from GitHub instead.")
         }
         return null
     }
@@ -286,8 +286,8 @@ class UpdateManager(private val context: Context) {
         }
         val notification = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("SoulMindX ${release.tag} is available")
-            .setContentText("Open the app, then Settings, About, to install it.")
+            .setContentTitle(tf("SoulMindX %s is available", release.tag))
+            .setContentText(t("Open the app, then Settings, About, to install it."))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .apply { if (pending != null) setContentIntent(pending) }
