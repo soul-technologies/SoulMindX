@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.tools
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import com.soultechnologies.soulmindx.ai.ToolCall
 import com.soultechnologies.soulmindx.ai.ToolRegistry
@@ -65,7 +66,7 @@ class ReminderTools(
                             append("Reminder set for ")
                             append(reminder.timeLabel())
                             append(" as ")
-                            append(reminder.mode.arabic)
+                            append(t(reminder.mode.label))
                             append(". ")
                             if (scheduled) {
                                 append("The alarm is scheduled.")
