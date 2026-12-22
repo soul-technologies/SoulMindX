@@ -2,6 +2,7 @@ package com.soultechnologies.soulmindx.ui.screens
 import com.soultechnologies.soulmindx.ui.i18n.tf
 import com.soultechnologies.soulmindx.ui.i18n.t
 import com.soultechnologies.soulmindx.ui.i18n.minutesLabel
+import com.soultechnologies.soulmindx.ui.i18n.ar
 
 import android.Manifest
 import android.content.Intent
