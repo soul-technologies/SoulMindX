@@ -669,8 +669,9 @@ class LiveCallController(
         val live = LiveSession(
             apiKey = key,
             voiceName = "Aoede",
-            instructions = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. اتكلم مصري بسيط " +
-                "وقصير، ولو مش متأكد من حاجة قول إنك مش متأكد.",
+            instructions = "انت سول مايند، مساعد أحمد عادل من Soul Technologies. " +
+                "اتكلم بالعامية المصرية بس وممنوع الفصحى خالص، وردودك قصيرة، " +
+                "ولو مش متأكد من حاجة قول إنك مش متأكد.",
             // A closed session reports CLOSED through its listener; without this the phone-voice
             // path would be told the call closed the moment he switched to it.
             listener = object : LiveSession.Listener by this {
