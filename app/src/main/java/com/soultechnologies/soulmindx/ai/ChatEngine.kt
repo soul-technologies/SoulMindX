@@ -38,14 +38,18 @@ class ChatEngine(
         registry: ToolRegistry,
         // Four rounds, not eight: every extra round is another full request with the whole
         // conversation and every tool result in it, and on his phone that is the wait he feels.
-        maxRounds: Int = 4
+        maxRounds: Int = 4,
+        // The on-device turn gets a small, ordered tool set; the cloud turns keep every tool.
+        toolOrder: List<String> = emptyList(),
+        toolLimit: Int = Int.MAX_VALUE
     ): Flow<ChatEvent> = flow {
         val history = initial.messages.toMutableList()
+        val offered = LocalToolSelection.select(registry.specs(), toolOrder, toolLimit)
         val started = System.currentTimeMillis()
         var rounds = 0
 
         while (true) {
-            val config = initial.copy(messages = history, tools = registry.specs())
+            val config = initial.copy(messages = history, tools = offered)
             val text = StringBuilder()
             val thinking = StringBuilder()
             var calls: List<ToolCall> = emptyList()
