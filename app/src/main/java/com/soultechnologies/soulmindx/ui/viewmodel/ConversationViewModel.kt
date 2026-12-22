@@ -452,6 +452,9 @@ class ConversationViewModel(
         // The answer follows the language of the message. Forcing the app's language made an
         // English question come back in Arabic, which is worse than a wrong guess.
         sb.appendLine("Reply in the language of the user's message. Do not translate your own answer.")
+        // He speaks Egyptian and does not want Modern Standard Arabic. Said in the prompt, not
+        // left to the model's choice: a 1.7B model answers in Fusha by default.
+        sb.appendLine("When you answer in Arabic, use Egyptian colloquial Arabic only. Never answer in Modern Standard Arabic.")
         if (agent != null && agent.instructions.isNotBlank()) {
             // A 1.7B model on a phone reads a page of instructions slowly and answers worse for
             // it, so the local prompt keeps the first couple of lines and drops the rest.
