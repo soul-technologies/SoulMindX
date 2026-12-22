@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.viewmodel
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -91,20 +93,20 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
             _editor.value = EditorState()
             _files.value = workspace.listFiles(activeFolder)
             _projectSizeBytes.value = workspace.projectSizeBytes(activeFolder)
-            _snackbar.tryEmit("Created project ${created.name}")
+            _snackbar.tryEmit(tf("Created project %s", created.name))
         }
     }
 
     fun deleteProject(project: ProjectEntity) {
         viewModelScope.launch {
             if (project.id == "default-workspace") {
-                _snackbar.tryEmit("Starter Workspace cannot be deleted.")
+                _snackbar.tryEmit(t("Starter Workspace cannot be deleted."))
                 return@launch
             }
             repo.deleteProject(project.id)
             container.settings.updateActiveProject("default-workspace")
             refreshActiveProject()
-            _snackbar.tryEmit("Deleted ${project.name}")
+            _snackbar.tryEmit(tf("Deleted %s", project.name))
         }
     }
 
@@ -121,7 +123,7 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
                     )
                 }
                 .onFailure { err ->
-                    _snackbar.tryEmit("Could not open file: ${err.message}")
+                    _snackbar.tryEmit(tf("Could not open file: %s", err.message))
                 }
         }
     }
@@ -181,11 +183,11 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
                     )
                     _files.value = workspace.listFiles(activeFolder)
                     _projectSizeBytes.value = workspace.projectSizeBytes(activeFolder)
-                    _snackbar.tryEmit("Saved $path")
+                    _snackbar.tryEmit(tf("Saved %s", path))
                 }
                 .onFailure { err ->
                     _editor.value = current.copy(isSaving = false)
-                    _snackbar.tryEmit("Save failed: ${err.message}")
+                    _snackbar.tryEmit(tf("Save failed: %s", err.message))
                 }
         }
     }
@@ -198,9 +200,9 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
                 .onSuccess {
                     _files.value = workspace.listFiles(activeFolder)
                     _projectSizeBytes.value = workspace.projectSizeBytes(activeFolder)
-                    _snackbar.tryEmit("Created $clean")
+                    _snackbar.tryEmit(tf("Created %s", clean))
                 }
-                .onFailure { err -> _snackbar.tryEmit("Error: ${err.message}") }
+                .onFailure { err -> _snackbar.tryEmit(tf("Error: %s", err.message)) }
         }
     }
 
@@ -211,9 +213,9 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
             workspace.createFolder(activeFolder, clean)
                 .onSuccess {
                     _files.value = workspace.listFiles(activeFolder)
-                    _snackbar.tryEmit("Created folder $clean")
+                    _snackbar.tryEmit(tf("Created folder %s", clean))
                 }
-                .onFailure { err -> _snackbar.tryEmit("Error: ${err.message}") }
+                .onFailure { err -> _snackbar.tryEmit(tf("Error: %s", err.message)) }
         }
     }
 
@@ -224,9 +226,9 @@ class WorkspaceViewModel(private val container: AppContainer) : ViewModel() {
                     if (_editor.value.relativePath == entry.relativePath) _editor.value = EditorState()
                     _files.value = workspace.listFiles(activeFolder)
                     _projectSizeBytes.value = workspace.projectSizeBytes(activeFolder)
-                    _snackbar.tryEmit("Deleted ${entry.name}")
+                    _snackbar.tryEmit(tf("Deleted %s", entry.name))
                 }
-                .onFailure { err -> _snackbar.tryEmit("Delete failed: ${err.message}") }
+                .onFailure { err -> _snackbar.tryEmit(tf("Delete failed: %s", err.message)) }
         }
     }
 }
