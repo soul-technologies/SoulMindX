@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.viewmodel
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -171,7 +173,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
                 targetKind = targetKind.name,
                 projectId = if (targetKind == ConversationKind.CODE) settings.value.activeProjectId else null,
                 enabled = true,
-                lastStatus = "Scheduled (${frequency.label})",
+                lastStatus = tf("Scheduled (%s)", frequency.label),
                 nextRunAt = computeNextRun(frequency)
             )
             repo.upsertAutomation(entity)
@@ -184,7 +186,7 @@ class SettingsViewModel(private val container: AppContainer) : ViewModel() {
         val nextEnabled = !entity.enabled
         val updated = entity.copy(
             enabled = nextEnabled,
-            lastStatus = if (nextEnabled) "Active" else "Paused",
+            lastStatus = if (nextEnabled) t("Active") else t("Paused"),
             updatedAt = System.currentTimeMillis()
         )
         repo.upsertAutomation(updated)
