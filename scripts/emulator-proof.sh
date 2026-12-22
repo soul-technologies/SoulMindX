@@ -335,7 +335,11 @@ adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei settings_tab 2 >
 sleep 6
 # Scrolled down to the voice blocks: the language and persona blocks are what fills the first
 # screen, and the engine, voice, pace and sample controls are below them.
-adb shell input swipe 400 1100 400 320 300 > /dev/null 2>&1
+adb shell input swipe 400 900 400 250 250 > /dev/null 2>&1
+sleep 2
+adb shell input swipe 400 900 400 250 250 > /dev/null 2>&1
+sleep 2
+adb shell input swipe 400 900 400 250 250 > /dev/null 2>&1
 sleep 3
 shot voice-persona
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
