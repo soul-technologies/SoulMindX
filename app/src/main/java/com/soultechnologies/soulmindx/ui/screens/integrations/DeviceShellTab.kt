@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.components.LtrText
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
@@ -270,9 +271,9 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                             style = MaterialTheme.typography.labelSmall,
                             color = if (rec.exitCode == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                         )
-                        Text("$ ${rec.command}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        LtrText(text = "$ ${rec.command}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                         Spacer(Modifier.height(4.dp))
-                        Text(rec.output, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        LtrText(text = rec.output, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
