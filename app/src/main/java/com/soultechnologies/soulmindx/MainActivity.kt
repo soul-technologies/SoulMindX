@@ -131,6 +131,9 @@ class MainActivity : ComponentActivity() {
                         // A caller can open straight on a Settings tab (used by the proof run to
                         // photograph About); without it the app opens where it always did.
                         initialSettingsTab = intent.getIntExtra("settings_tab", -1),
+                        // The proof run opens the Tools hub on the GGUF tab to photograph the
+                        // on-device self-test card.
+                        initialToolsTab = intent.getIntExtra("integrations_tab", -1),
                         // The proof run opens the call screen directly, and can seed the
                         // step-down note so the banner can be photographed without waiting for a
                         // recogniser on the emulator to refuse a language.
@@ -153,6 +156,7 @@ class MainActivity : ComponentActivity() {
 private fun SoulMindXRoot(
     container: AppContainer,
     initialSettingsTab: Int = -1,
+    initialToolsTab: Int = -1,
     initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null,
     initialCallOpen: Boolean = false,
     initialCallNote: String = ""
@@ -291,7 +295,13 @@ private fun SoulMindXRoot(
     val snackbarHostState = remember { SnackbarHostState() }
     val uiScope = rememberCoroutineScope()
     var current by remember {
-        mutableStateOf(if (initialSettingsTab >= 0) AppDestination.SETTINGS else AppDestination.CHAT)
+        mutableStateOf(
+            when {
+                initialSettingsTab >= 0 -> AppDestination.SETTINGS
+                initialToolsTab >= 0 -> AppDestination.TOOLS
+                else -> AppDestination.CHAT
+            }
+        )
     }
     var settingsTab by remember { mutableIntStateOf(initialSettingsTab.coerceAtLeast(0)) }
 
@@ -403,6 +413,7 @@ private fun SoulMindXRoot(
                         AppDestination.TOOLS -> ToolsHubScreen(
                             integrationsVm = integrationsVm,
                             settingsVm = settingsVm,
+                            initialTab = initialToolsTab.coerceAtLeast(0),
                             onRunPrompt = { kind, prompt ->
                                 if (kind == ConversationKind.CODE) {
                                     codeVm.prefillPrompt(prompt)
