@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.integrations.ssh
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
 import androidx.datastore.preferences.core.edit
@@ -40,7 +42,10 @@ private val Context.sshDataStore by preferencesDataStore(name = "soulmindx_ssh_p
 @Serializable
 enum class SshAuthType(val label: String) {
     PASSWORD("Password"),
-    PRIVATE_KEY("Private Key")
+    PRIVATE_KEY("Private Key");
+
+    /** The English [label] stays for logs; this is what the profile row shows. */
+    val displayLabel: String get() = t(label)
 }
 
 @Serializable
