@@ -252,8 +252,6 @@ private val Arabic: Map<String, String> = mapOf(
         "Restore" to "استرجع",
         "Pin" to "ثبّت",
         "Quick starts" to "بدايات سريعة",
-        "Plan a focused 2-hour coding sprint" to "خطّط لجلسة كود ساعتين",
-        "Summarize the trade-offs between Room and DataStore" to "لخّص الفرق بين Room وDataStore",
         "Write a clean Kotlin coroutine retry helper" to "اكتب دالة إعادة محاولة بكوروتين نضيفة",
         "Draft a concise release changelog for v1.0" to "اكتب تشينج لوج مختصر للإصدار ١.٠",
         "Explain how Main.kt is structured" to "اشرح تركيب Main.kt",
