@@ -129,7 +129,7 @@ fun AutomateScreen(
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(auto.title, style = MaterialTheme.typography.titleMedium)
                                             Text(
-                                                tf("%s • %s • %s", t(auto.frequency), t(targetKind.name), auto.lastStatus),
+                                                tf("%s • %s • %s", t(auto.frequency), t(targetKind.name), automationStatusLabel(auto.lastStatus)),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.primary
                                             )
@@ -309,4 +309,19 @@ private fun CreateAutomationDialog(
             TextButton(onClick = onDismiss) { Text(t("Cancel")) }
         }
     )
+}
+
+/**
+ * The stored status as a line he reads. The row stores a key ("Active", "Scheduled:DAILY")
+ * rather than words, because words were written once and stayed in whichever language was
+ * chosen that day, leaving half the list in the other language after a switch.
+ */
+private fun automationStatusLabel(status: String): String = when {
+    status == "Active" -> t("Active")
+    status == "Paused" -> t("Paused")
+    status.startsWith("Scheduled:") -> {
+        val label = status.removePrefix("Scheduled:").lowercase().replaceFirstChar { it.uppercase() }
+        tf("Scheduled (%s)", t(label))
+    }
+    else -> status
 }
