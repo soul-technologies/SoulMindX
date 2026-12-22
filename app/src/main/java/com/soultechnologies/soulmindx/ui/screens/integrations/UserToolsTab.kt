@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.iso
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,7 +101,7 @@ fun UserToolsTab(viewModel: IntegrationsViewModel) {
                         onCheckedChange = { viewModel.setUserToolEnabled(tool.id, it) }
                     )
                     IconButton(onClick = { viewModel.removeUserTool(tool.id) }) {
-                        Icon(Icons.Default.Delete, contentDescription = t("Delete") + " " + tool.name)
+                        Icon(Icons.Default.Delete, contentDescription = t("Delete") + " " + iso(tool.name))
                     }
                 }
             }
