@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.components.LtrText
 import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
@@ -229,7 +230,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Text(t("Last SSH Output"), style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(4.dp))
-                        Text(out, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
+                        LtrText(text = out, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     }
                 }
             }
