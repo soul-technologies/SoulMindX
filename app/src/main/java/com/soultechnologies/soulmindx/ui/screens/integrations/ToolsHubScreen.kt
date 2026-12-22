@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
@@ -52,14 +54,14 @@ fun ToolsHubScreen(
     Column(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SoulMindX Tools", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                Text(t("SoulMindX Tools"), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
                 busyLabel?.let {
                     Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(4.dp))
                 }
             }
             Text(
-                "MCP, Telegram bridge, SSH/SFTP, Shizuku/Root/ADB, local GGUF & automations.",
+                t("MCP, Telegram bridge, SSH/SFTP, Shizuku/Root/ADB, local GGUF & automations."),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -74,7 +76,7 @@ fun ToolsHubScreen(
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(title, maxLines = 1) },
+                    text = { Text(t(title), maxLines = 1) },
                     icon = {
                         Icon(
                             when (idx) {
