@@ -275,17 +275,17 @@ class AiProviderClient(
     /** What went wrong, in one Arabic line, with what he can do about it. */
     private fun describeHttpFailure(code: Int, kind: ProviderKind): String = when {
         code == 401 || code == 403 ->
-            "المفتاح مرفوض من ${kind.displayName}. راجع المفتاح في الإعدادات ← المزوّدون."
+            tf("The key was refused by %s. Check the key in Settings, Providers.", kind.displayName)
         code == 429 ->
-            "وصلت لحد الاستخدام المسموح على ${kind.displayName}. استنى شوية وجرّب تاني، أو حوّل على موديل على الموبايل."
+            tf("You reached the usage limit on %s. Wait a little and try again, or switch to a model on the phone.", kind.displayName)
         code == 404 ->
-            "الموديل مش موجود على ${kind.displayName}. اختار موديل تاني من الإعدادات."
+            tf("The model does not exist on %s. Pick another model in Settings.", kind.displayName)
         code in 500..599 ->
-            "خدمة ${kind.displayName} عندها مشكلة دلوقتي. جرّب بعد شوية."
+            tf("%s has a problem right now. Try again in a while.", kind.displayName)
         code == 400 ->
-            "الطلب مرفوض من ${kind.displayName}. غالبًا الإعدادات أو الموديل محتاجين مراجعة."
+            tf("The request was refused by %s. The settings or the model probably need a look.", kind.displayName)
         else ->
-            "الطلب فشل على ${kind.displayName} (كود $code). جرّب تاني، ولو اتكرر راجع الإعدادات."
+            tf("The request failed on %s (code %s). Try again, and if it repeats check the settings.", kind.displayName, code.toString())
     }
 
     /** The network failures he actually hits, said plainly instead of a Java class name. */
@@ -293,15 +293,15 @@ class AiProviderClient(
         val text = (err.message ?: "").lowercase()
         return when {
             text.contains("cleartext") ->
-                "العنوان ده http مش https، وأندرويد مانع الاتصال غير المشفّر. استخدم https أو عنوان الكمبيوتر على الشبكة المحلية المسموح."
+                t("This address is http, not https, and Android refuses unencrypted connections. Use https, or the computer's address on the allowed local network.")
             text.contains("unknownhost") || text.contains("unable to resolve host") ->
-                "مش قادر أوصل للسيرفر: العنوان مش معروف. اتأكد من النت ومن عنوان الخدمة في الإعدادات."
+                t("I cannot reach the server: the address is unknown. Check the network and the service address in Settings.")
             text.contains("timeout") || text.contains("timed out") ->
-                "السيرفر اتأخر في الرد. جرّب تاني، ولو النت ضعيف حوّل على الموديل اللي على الموبايل."
+                t("The server was slow to answer. Try again, and if the network is weak switch to the model on the phone.")
             text.contains("connect") || text.contains("failed to connect") ->
-                "مش قادر أفتح اتصال بالسيرفر. اتأكد إن النت شغال وإن العنوان صح."
+                t("I cannot open a connection to the server. Make sure the network works and the address is right.")
             else ->
-                "حصلت مشكلة في الاتصال. جرّب تاني، ولو اتكررت راجع الإعدادات."
+                t("There was a connection problem. Try again, and if it repeats check the settings.")
         }
     }
 
