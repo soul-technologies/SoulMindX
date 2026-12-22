@@ -50,7 +50,11 @@ jobs:
           set +e
           ./gradlew :app:testDebugUnitTest --no-daemon \
             --tests "*DeviceFastPathChoiceTest*" \
-            --tests "*ReminderParserTest*" 2>&1 | tee unit.log
+            --tests "*ReminderParserTest*" \
+            --tests "*CallPromptTest*" \
+            --tests "*StreamCoalescerTest*" \
+            --tests "*UiArabicLiteralsTest*" \
+            --tests "*I18nKeysTest*" 2>&1 | tee unit.log
           status=$?
           if [ "$status" -ne 0 ]; then
             grep -h -A3 "<failure" app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null \
