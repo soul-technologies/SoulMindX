@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.voice
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
 import android.media.MediaPlayer
@@ -162,13 +164,13 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
     private fun speakOnline(text: String, onDone: ((Boolean) -> Unit)?) {
         val key = keyVault.getApiKey(ProviderKind.GEMINI)
         if (key.isBlank()) {
-            lastNote = "No Gemini key, so the phone's voice spoke instead."
+            lastNote = t("No Gemini key, so the phone's voice spoke instead.")
             speakWithPhone(text, onDone)
             return
         }
         Thread {
             val audio = runCatching { requestSpeech(text, key) }.getOrElse { error ->
-                lastNote = "Gemini TTS failed (${error.message}). The phone's voice spoke instead."
+                lastNote = tf("Gemini TTS failed (%s). The phone's voice spoke instead.", error.message)
                 null
             }
             if (audio == null) {
@@ -181,7 +183,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
             // file. MediaPlayer refuses it, which is why the Gemini voice was silent.
             val playable = wavHeader(audio.size) + audio
             runCatching { file.writeBytes(playable) }.onFailure {
-                lastNote = "Could not keep the spoken reply: ${it.message}"
+                lastNote = tf("Could not keep the spoken reply: %s", it.message)
                 speakWithPhone(text, onDone)
                 return@Thread
             }
@@ -231,7 +233,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 }
                 setOnErrorListener { _, _, _ ->
                     file.delete()
-                    lastNote = "The Gemini voice could not play here, so the phone's voice spoke instead."
+                    lastNote = t("The Gemini voice could not play here, so the phone's voice spoke instead.")
                     speakWithPhone(text, onDone)
                     true
                 }
@@ -239,7 +241,7 @@ class SpeechEngine(private val context: Context, private val keyVault: KeyVault)
                 start()
             }
         }.onFailure {
-            lastNote = "Could not play the spoken reply: ${it.message}"
+            lastNote = tf("Could not play the spoken reply: %s", it.message)
             speakWithPhone(text, onDone)
         }
         }
