@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import com.soultechnologies.soulmindx.ui.i18n.t
 import android.provider.OpenableColumns
@@ -172,7 +173,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                                 uploadProfile = activeSftpProfile
                                 uploadPicker.launch(arrayOf("*/*"))
                             }) {
-                                Icon(Icons.Default.CloudUpload, contentDescription = "Upload file via SFTP")
+                                Icon(Icons.Default.CloudUpload, contentDescription = t("Upload file via SFTP"))
                             }
                         }
                         if (sftp.isBusy) {
@@ -204,18 +205,18 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(entry.name, style = MaterialTheme.typography.bodyMedium)
                             Text(
-                                "${entry.permissions} • ${if (entry.isDirectory) "folder" else "${entry.sizeBytes} B"}",
+                                "${entry.permissions} • ${if (entry.isDirectory) t("folder") else "${entry.sizeBytes} B"}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         if (!entry.isDirectory) {
                             IconButton(onClick = { viewModel.downloadSftpFile(activeSftpProfile, entry) }) {
-                                Icon(Icons.Default.Download, contentDescription = "Download to workspace")
+                                Icon(Icons.Default.Download, contentDescription = t("Download to workspace"))
                             }
                         }
                         IconButton(onClick = { viewModel.deleteSftpEntry(activeSftpProfile, entry) }) {
-                            Icon(Icons.Default.DeleteOutline, contentDescription = "Delete remote entry", tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.Default.DeleteOutline, contentDescription = t("Delete remote entry"), tint = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -295,9 +296,9 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                         showAdd = false
                     },
                     enabled = name.isNotBlank() && host.isNotBlank() && username.isNotBlank()
-                ) { Text("Save") }
+                ) { Text(t("Save")) }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(t("Cancel")) } }
         )
     }
 
@@ -319,9 +320,9 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
                 Button(onClick = {
                     viewModel.runSshCommand(profile, cmd)
                     execTarget = null
-                }) { Text("Run") }
+                }) { Text(t("Run")) }
             },
-            dismissButton = { TextButton(onClick = { execTarget = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { execTarget = null }) { Text(t("Cancel")) } }
         )
     }
 
@@ -345,7 +346,7 @@ fun SshSftpTab(viewModel: IntegrationsViewModel) {
             },
             confirmButton = {
                 Button(onClick = viewModel::trustHostKeyAndClose) {
-                    Text(if (changed) "Replace Pin" else "Trust & Pin")
+                    Text(if (changed) t("Replace Pin") else t("Trust & Pin"))
                 }
             },
             dismissButton = { TextButton(onClick = viewModel::dismissHostKeyPrompt) { Text(t("Reject")) } }
