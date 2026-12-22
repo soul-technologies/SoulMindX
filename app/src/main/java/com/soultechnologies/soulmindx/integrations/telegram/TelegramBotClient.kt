@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.integrations.telegram
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -65,7 +67,7 @@ data class TelegramLogEntry(
 
 data class TelegramBridgeState(
     val isRunning: Boolean = false,
-    val statusText: String = "Stopped",
+    val statusText: String = t("Stopped"),
     val botUsername: String = "",
     val logs: List<TelegramLogEntry> = emptyList()
 )
@@ -239,11 +241,11 @@ class TelegramBridgeManager(
             context.telegramDataStore.edit { it[Keys.BOT_USERNAME] = "@${info.username}" }
             _state.value = _state.value.copy(
                 botUsername = "@${info.username}",
-                statusText = "Verified @${info.username}"
+                statusText = tf("Verified @%s", info.username)
             )
         }.onFailure { err ->
             AppLogger.warn("TelegramBridge", "Bot verification failed", err)
-            _state.value = _state.value.copy(statusText = "Verify failed: ${err.message}")
+            _state.value = _state.value.copy(statusText = tf("Verify failed: %s", err.message))
         }
         return res
     }
@@ -251,21 +253,21 @@ class TelegramBridgeManager(
     fun startBridge() {
         val token = getToken()
         if (token.isBlank()) {
-            _state.value = _state.value.copy(statusText = "Missing bot token")
+            _state.value = _state.value.copy(statusText = t("Missing bot token"))
             return
         }
         if (pollingJob?.isActive == true) return
         pollingJob = scope.launch {
-            _state.value = _state.value.copy(isRunning = true, statusText = "Connecting to Telegram…")
+            _state.value = _state.value.copy(isRunning = true, statusText = t("Connecting to Telegram…"))
             val botInfo = verifyBot(token).getOrNull()
             if (botInfo == null) {
-                _state.value = _state.value.copy(isRunning = false, statusText = "Connection failed — check token")
+                _state.value = _state.value.copy(isRunning = false, statusText = t("Connection failed — check token"))
                 return@launch
             }
             _state.value = _state.value.copy(
                 isRunning = true,
                 botUsername = "@${botInfo.username}",
-                statusText = "Listening as @${botInfo.username}"
+                statusText = tf("Listening as @%s", botInfo.username)
             )
             var offset = config.value.lastUpdateId
             while (isActive) {
@@ -279,7 +281,7 @@ class TelegramBridgeManager(
                 }.onFailure { err ->
                     if (err is CancellationException) throw err
                     AppLogger.warn("TelegramBridge", "Polling error (retrying in 4s)", err)
-                    _state.value = _state.value.copy(statusText = "Retrying… (${err.message?.take(60)})")
+                    _state.value = _state.value.copy(statusText = tf("Retrying… (%s)", err.message?.take(60)))
                     delay(4_000L)
                 }
             }
@@ -289,7 +291,7 @@ class TelegramBridgeManager(
     fun stopBridge() {
         pollingJob?.cancel()
         pollingJob = null
-        _state.value = _state.value.copy(isRunning = false, statusText = "Stopped")
+        _state.value = _state.value.copy(isRunning = false, statusText = t("Stopped"))
     }
 
     suspend fun sendTestMessage(chatId: Long, text: String): Result<Unit> {
