@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.ui.screens.integrations
+import com.soultechnologies.soulmindx.ui.i18n.tf
 
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -141,7 +142,7 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                                 )
                             }
                             IconButton(onClick = { viewModel.deleteGgufModel(model.id) }) {
-                                Icon(Icons.Default.DeleteOutline, "Remove GGUF model", tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Default.DeleteOutline, t("Remove GGUF model"), tint = MaterialTheme.colorScheme.error)
                             }
                         }
                         Text(
@@ -227,9 +228,9 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         )
                     )
                     editing = null
-                }) { Text("Save") }
+                }) { Text(t("Save")) }
             },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(t("Cancel")) } }
         )
     }
 }
