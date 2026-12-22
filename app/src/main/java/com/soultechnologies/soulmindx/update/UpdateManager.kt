@@ -1,4 +1,6 @@
 package com.soultechnologies.soulmindx.update
+import com.soultechnologies.soulmindx.ui.i18n.tf
+import com.soultechnologies.soulmindx.ui.i18n.t
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -112,7 +114,7 @@ class UpdateManager(private val context: Context) {
         runCatching {
             val request = Request.Builder().url(release.apkUrl).build()
             client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("GitHub answered ${response.code} for the download.")
+                if (!response.isSuccessful) error(tf("GitHub answered %s for the download.", response.code))
                 val body = response.body ?: error("GitHub sent an empty download.")
                 val total = body.contentLength().takeIf { it > 0 } ?: release.apkBytes
                 body.byteStream().use { input ->
@@ -187,7 +189,7 @@ class UpdateManager(private val context: Context) {
             .header("Accept", "application/vnd.github+json")
             .build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("GitHub answered ${response.code}.")
+            if (!response.isSuccessful) error(tf("GitHub answered %s.", response.code))
             val body = response.body?.string().orEmpty()
             val root = json.parseToJsonElement(body).jsonObject
             val tag = root["tag_name"]?.jsonPrimitive?.content ?: return null
