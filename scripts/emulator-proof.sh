@@ -196,18 +196,39 @@ if grep -q "reminder_calls" "$OUT/notifications.txt"; then
   echo "reminder call channel present in the system notification dump" | tee -a "$OUT/0-setup.txt"
 fi
 
-# The reminder arriving as a call. It is started with the id the proof just created, because a
-# background process cannot raise an activity on Android 10: without this the captured screen
-# was whatever happened to be open.
-REMINDER_ID=$(grep -oE 'id=[0-9a-fA-F-]{36}' "$OUT/proofs.txt" 2>/dev/null | tail -1 | cut -d= -f2)
+# The reminder arriving as a call. A background process cannot raise an activity on Android 10,
+# so the proof starts the call itself with the id the proof just created - and then insists that
+# the call screen really is the one in front before it captures anything. A capture of whatever
+# happened to be open is not evidence, and it must not pass as if it were.
+REMINDER_ID=$(grep -oE 'RESULT reminder_create :: PASS id=[0-9a-fA-F-]{36}' "$OUT/proofs.txt" 2>/dev/null | tail -1 | sed 's/.*id=//')
 CALL_ACTIVITY="$PKG/com.soultechnologies.soulmindx.reminder.ReminderCallActivity"
+reminder_call_result() {
+  local line="$1"
+  echo "$line" | tee -a "$OUT/proofs.txt"
+  echo "::notice title=proof::$line" 2>/dev/null || true
+  echo "$line" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+}
 if [ -n "$REMINDER_ID" ]; then
-  adb shell am start -S -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > /dev/null 2>&1
-  sleep 6
+  adb shell am start -n "$CALL_ACTIVITY" --es reminder_id "$REMINDER_ID" > "$OUT/reminder-call-start.txt" 2>&1
+  IN_FRONT=no
+  for i in $(seq 1 15); do
+    if adb shell dumpsys activity activities 2>/dev/null | grep -q "ResumedActivity.*ReminderCallActivity"; then
+      IN_FRONT=yes
+      break
+    fi
+    sleep 1
+  done
   adb exec-out screencap -p > "$OUT/reminder-call.png" 2>/dev/null || true
-  echo "reminder call screenshot from reminder $REMINDER_ID" | tee -a "$OUT/0-setup.txt"
+  if [ "$IN_FRONT" = "yes" ]; then
+    reminder_call_result "RESULT reminder_call_screen :: PASS the call screen is in front, captured reminder-call.png for reminder $REMINDER_ID"
+  else
+    fail=1
+    reminder_call_result "RESULT reminder_call_screen :: FAIL the call screen never came to the front, see reminder-call-start.txt"
+  fi
+  adb shell input keyevent KEYCODE_BACK > /dev/null 2>&1 || true
 else
-  echo "no reminder id printed, so the call screenshot was skipped" | tee -a "$OUT/0-setup.txt"
+  fail=1
+  reminder_call_result "RESULT reminder_call_screen :: FAIL reminder_create printed no id to start the call with"
 fi
 
 # Screenshots of the three screens a person looks at first. They land in the evidence folder,
