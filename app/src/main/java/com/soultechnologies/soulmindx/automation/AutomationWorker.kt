@@ -58,7 +58,7 @@ class AutomationWorker(
             repo.upsertAutomation(
                 automation.copy(
                     lastRunAt = System.currentTimeMillis(),
-                    lastStatus = "Skipped: no API key for ${provider.displayName}",
+                    lastStatus = tf("Skipped: no API key for %s", provider.displayName),
                     nextRunAt = nextRun(automation.frequency)
                 )
             )
