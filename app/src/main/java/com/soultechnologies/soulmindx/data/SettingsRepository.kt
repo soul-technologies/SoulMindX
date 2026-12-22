@@ -1,4 +1,5 @@
 package com.soultechnologies.soulmindx.data
+import com.soultechnologies.soulmindx.core.LanguageMode
 
 import android.content.Context
 import androidx.datastore.core.DataStore
@@ -68,6 +69,9 @@ class SettingsRepository(private val context: Context) {
         val AUTO_APPROVE_TOOLS = stringSetPreferencesKey("auto_approve_tools")
         val LANGUAGE = stringPreferencesKey("language")
         val RECOGNITION_LANGUAGE = stringPreferencesKey("recognition_language")
+        val LANGUAGE_MODE = stringPreferencesKey("language_mode")
+        val DETECTED_LANGUAGE = stringPreferencesKey("detected_language")
+        val ACTIVE_PROFILE = stringPreferencesKey("active_profile")
     }
 
     private val stored: Flow<AppSettings> = context.soulMindXDataStore.data
@@ -107,7 +111,12 @@ class SettingsRepository(private val context: Context) {
                 language = runCatching {
                     AppLanguage.valueOf(prefs[Keys.LANGUAGE] ?: AppLanguage.ENGLISH.name)
                 }.getOrDefault(AppLanguage.ENGLISH),
-                recognitionLanguage = prefs[Keys.RECOGNITION_LANGUAGE] ?: ""
+                recognitionLanguage = prefs[Keys.RECOGNITION_LANGUAGE] ?: "",
+                languageMode = runCatching {
+                    LanguageMode.valueOf(prefs[Keys.LANGUAGE_MODE] ?: LanguageMode.MANUAL.name)
+                }.getOrDefault(LanguageMode.MANUAL),
+                detectedLanguage = prefs[Keys.DETECTED_LANGUAGE] ?: "",
+                activeProfileId = prefs[Keys.ACTIVE_PROFILE] ?: ""
             )
         }
 
@@ -148,6 +157,17 @@ class SettingsRepository(private val context: Context) {
     suspend fun updateStreaming(enabled: Boolean) = edit { it[Keys.STREAMING] = enabled }
     suspend fun updateAppLock(enabled: Boolean) = edit { it[Keys.APP_LOCK] = enabled }
     suspend fun updateLanguage(language: AppLanguage) = edit { it[Keys.LANGUAGE] = language.name }
+
+    /** Auto detection is his switch, not a behaviour: it starts off and he can turn it off. */
+    suspend fun updateLanguageMode(mode: LanguageMode) = edit { it[Keys.LANGUAGE_MODE] = mode.name }
+
+    /** What auto picked, recorded so the screen can show it rather than switch silently. */
+    suspend fun updateDetectedLanguage(language: AppLanguage?) = edit { prefs ->
+        if (language == null) prefs.remove(Keys.DETECTED_LANGUAGE)
+        else prefs[Keys.DETECTED_LANGUAGE] = language.name
+    }
+
+    suspend fun updateActiveProfile(id: String) = edit { it[Keys.ACTIVE_PROFILE] = id }
 
     /** The language the recogniser listens for. Empty means follow the app language. */
     suspend fun updateRecognitionLanguage(language: AppLanguage?) = edit { prefs ->
