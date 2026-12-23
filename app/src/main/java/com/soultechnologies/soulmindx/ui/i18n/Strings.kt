@@ -698,7 +698,6 @@ private val Arabic: Map<String, String> = mapOf(
         "Mute" to "اكتم",
         "No Gemini key, so the call runs on %s with speech recognition and the chosen voice" to "مفيش مفتاح Gemini، فالمكالمة شغالة على %s بالتعرف على الكلام والصوت المختار",
         "No answer yet" to "مفيش رد لسه",
-        "No reminders right now. Say in the chat:\n" to "مفيش تذكيرات دلوقتي. قول في الشات:\n",
         "No reply from the model" to "مفيش رد من الموديل",
         "No working voice engine on this phone. Install a text-to-speech engine from Android settings " to "مفيش محرك صوت شغال على الموبايل. ثبّت محرك نص لكلام من إعدادات أندرويد ",
         "Normal reminders" to "تذكيرات عادية",
