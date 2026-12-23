@@ -62,7 +62,8 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
     val availRam = remember { viewModel.availableRamMb() }
     val totalRam = remember { viewModel.totalRamMb() }
     var editing by remember { mutableStateOf<LocalGgufModel?>(null) }
-    var showCatalog by remember { mutableStateOf(false) }
+    // Open on arrival: downloading a model is the reason this screen is opened.
+    var showCatalog by remember { mutableStateOf(true) }
     val catalog by viewModel.catalogModels.collectAsStateWithLifecycle()
     val catalogInstalled by viewModel.catalogInstalled.collectAsStateWithLifecycle()
     val catalogProgress by viewModel.catalogProgress.collectAsStateWithLifecycle()
