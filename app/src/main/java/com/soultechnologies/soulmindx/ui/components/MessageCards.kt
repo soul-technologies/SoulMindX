@@ -203,7 +203,7 @@ fun MessageBubble(
                 }) {
                     Icon(
                         Icons.Default.ContentCopy,
-                        contentDescription = "Copy reply",
+                        contentDescription = t("Copy reply"),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
                     )
@@ -212,7 +212,7 @@ fun MessageBubble(
                     IconButton(onClick = onSpeak) {
                         Icon(
                             Icons.Default.VolumeUp,
-                            contentDescription = "Listen to this reply",
+                            contentDescription = t("Listen to this reply"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -221,7 +221,7 @@ fun MessageBubble(
                 IconButton(onClick = onToggleSave) {
                     Icon(
                         if (message.isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
-                        contentDescription = if (message.isSaved) "Remove bookmark" else "Save answer",
+                        contentDescription = if (message.isSaved) t("Remove bookmark") else t("Save answer"),
                         tint = if (message.isSaved) MaterialTheme.colorScheme.primary
                         else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp)
@@ -231,7 +231,7 @@ fun MessageBubble(
                     IconButton(onClick = onRegenerate) {
                         Icon(
                             Icons.Default.Refresh,
-                            contentDescription = "Regenerate reply",
+                            contentDescription = t("Regenerate reply"),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
                         )
@@ -241,7 +241,7 @@ fun MessageBubble(
                     IconButton(onClick = onHandoffToCode) {
                         Icon(
                             Icons.Default.Terminal,
-                            contentDescription = "Continue in Code",
+                            contentDescription = t("Continue in Code"),
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(18.dp)
                         )
