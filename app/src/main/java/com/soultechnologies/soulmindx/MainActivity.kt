@@ -134,6 +134,10 @@ class MainActivity : ComponentActivity() {
                         // The proof run opens the Tools hub on the GGUF tab to photograph the
                         // on-device self-test card.
                         initialToolsTab = intent.getIntExtra("integrations_tab", -1),
+                        // The proof run photographs each top level screen on its own, so a
+                        // picture of Chat, Files, Tools or Settings is that screen and not
+                        // whatever the app happened to open on.
+                        initialDestination = intent.getIntExtra("start_tab", -1),
                         // The proof run opens the call screen directly, and can seed the
                         // step-down note so the banner can be photographed without waiting for a
                         // recogniser on the emulator to refuse a language.
@@ -157,6 +161,7 @@ private fun SoulMindXRoot(
     container: AppContainer,
     initialSettingsTab: Int = -1,
     initialToolsTab: Int = -1,
+    initialDestination: Int = -1,
     initialProviderDialog: com.soultechnologies.soulmindx.core.ProviderKind? = null,
     initialCallOpen: Boolean = false,
     initialCallNote: String = ""
@@ -297,6 +302,8 @@ private fun SoulMindXRoot(
     var current by remember {
         mutableStateOf(
             when {
+                initialDestination in 0 until AppDestination.entries.size ->
+                    AppDestination.entries[initialDestination]
                 initialSettingsTab >= 0 -> AppDestination.SETTINGS
                 initialToolsTab >= 0 -> AppDestination.TOOLS
                 else -> AppDestination.CHAT
