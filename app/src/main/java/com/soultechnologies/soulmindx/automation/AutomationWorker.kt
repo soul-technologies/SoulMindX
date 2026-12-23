@@ -161,9 +161,13 @@ class AutomationWorker(
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setAutoCancel(true)
             .apply {
-                // Tapping it opens the app: a notification that does nothing is a dead end.
-                val open = applicationContext.packageManager
-                    .getLaunchIntentForPackage(applicationContext.packageName)
+                // Tapping it opens the app on the Automations tab, where the run is, not on
+                // whichever screen the app happened to be left on: a notification that drops him
+                // somewhere else is a dead end with extra steps.
+                val open = android.content.Intent(applicationContext, com.soultechnologies.soulmindx.MainActivity::class.java).apply {
+                    putExtra("integrations_tab", 6)
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
                 if (open != null) {
                     val pending = android.app.PendingIntent.getActivity(
                         applicationContext,
