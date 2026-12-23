@@ -115,7 +115,7 @@ class UpdateManager(private val context: Context) {
             val request = Request.Builder().url(release.apkUrl).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error(tf("GitHub answered %s for the download.", response.code))
-                val body = response.body ?: error("GitHub sent an empty download.")
+                val body = response.body ?: error(t("GitHub sent an empty download."))
                 val total = body.contentLength().takeIf { it > 0 } ?: release.apkBytes
                 body.byteStream().use { input ->
                     partial.outputStream().use { output ->
@@ -136,7 +136,7 @@ class UpdateManager(private val context: Context) {
                     }
                 }
             }
-            if (!partial.renameTo(target)) error("Could not keep the downloaded file.")
+            if (!partial.renameTo(target)) error(t("Could not keep the downloaded file."))
             val problem = signatureProblem(target)
             if (problem != null) {
                 target.delete()
@@ -274,7 +274,7 @@ class UpdateManager(private val context: Context) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT)
+                NotificationChannel(CHANNEL, t("App updates"), NotificationManager.IMPORTANCE_DEFAULT)
             )
         }
         val open = context.packageManager.getLaunchIntentForPackage(context.packageName)
