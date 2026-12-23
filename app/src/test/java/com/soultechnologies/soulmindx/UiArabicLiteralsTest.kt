@@ -23,6 +23,7 @@ class UiArabicLiteralsTest {
     /** Arabic data, not interface text. Each one is named so adding a fourth is deliberate. */
     private val dataFiles = mapOf(
         "tools/ReminderParser.kt" to "the Arabic words a reminder sentence is parsed from",
+        "ai/LocalToolSelection.kt" to "the Arabic keywords a spoken tool request is matched against",
         "tools/DeviceFastPath.kt" to "Arabic app names, and the Arabic reply to an Arabic device command",
         "core/Models.kt" to "a language's own name, which reads the same in every interface",
     )
