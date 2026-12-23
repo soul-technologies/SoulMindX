@@ -46,18 +46,14 @@ data class Reminder(
     val delivered: Boolean = false
 ) {
     /**
-     * The time as it reads in the interface language. The JVM's default locale decides the digits,
-     * and on his phone that is Arabic-Indic: an English screen showed Arabic-Indic hours.
+     * The time, in one digit convention for the whole app: Latin digits.
+     *
+     * The default locale used to decide them, so an ar-EG phone printed Arabic-Indic hours in a
+     * list where every other number was Latin, and the same screen mixed both.
      */
-    fun timeLabel(): String {
-        val locale = if (com.soultechnologies.soulmindx.ui.i18n.Lang.isArabic) {
-            java.util.Locale.forLanguageTag("ar-EG")
-        } else {
-            java.util.Locale.US
-        }
-        return DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, locale)
+    fun timeLabel(): String =
+        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT, java.util.Locale.US)
             .format(Date(triggerAt))
-    }
 
     fun minutesLeft(now: Long = System.currentTimeMillis()): Long =
         ((triggerAt - now) / 60000L).coerceAtLeast(0L)
