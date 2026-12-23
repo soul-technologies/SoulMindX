@@ -129,6 +129,18 @@ class LocalModelManager(private val context: Context) {
     val installed = _installed.asStateFlow()
     private val _status = MutableStateFlow<Map<String, String>>(emptyMap())
     val status = _status.asStateFlow()
+    // Bytes arrived and bytes expected, per model, while a download runs: the screen needs a real
+    // figure rather than a spinner that says nothing.
+    private val _progress = MutableStateFlow<Map<String, Pair<Long, Long>>>(emptyMap())
+    val progress = _progress.asStateFlow()
+    internal fun publishProgress(id: String, received: Long, total: Long) {
+        _progress.update { it + (id to (received to total)) }
+    }
+    internal fun clearProgress(id: String) { _progress.update { it - id } }
+
+    /** The file a catalog model was downloaded into, once the whole file is on the phone. */
+    fun installedFile(id: String): File? =
+        find(id)?.let { model -> store.file(id).takeIf { store.installed(model) } }
     private val _running = MutableStateFlow<String?>(null)
     val running = _running.asStateFlow()
     private val client = OkHttpClient.Builder().connectTimeout(30, TimeUnit.SECONDS)
