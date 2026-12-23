@@ -578,6 +578,8 @@ private val Arabic: Map<String, String> = mapOf(
         "Cancel" to "إلغاء",
         "No screen lock is set on this phone, so the app lock cannot protect anything. Set a PIN or fingerprint in Android settings." to "مفيش قفل شاشة على الموبايل، فقفل التطبيق مش هيحمي حاجة. ظبط PIN أو بصمة من إعدادات أندرويد.",
         "App updates" to "تحديثات التطبيق",
+        "No reminders right now. Say in the chat:" to "مفيش تذكيرات دلوقتي. قول في الشات:",
+        "No reminders right now. Reminders are understood in Arabic today, so say one of these in the chat:" to "مفيش تذكيرات دلوقتي. التذكيرات بتتفهم بالعربي دلوقتي، فقول واحدة من دول في الشات:",
         "GitHub sent an empty download." to "GitHub رجّع تحميل فاضي.",
         "Could not keep the downloaded file." to "مش قادر أحتفظ بالملف اللي اتنزّل.",
         "%s • architecture: %s" to "%s • معمارية: %s",
