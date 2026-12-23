@@ -30,6 +30,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +62,10 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
     val availRam = remember { viewModel.availableRamMb() }
     val totalRam = remember { viewModel.totalRamMb() }
     var editing by remember { mutableStateOf<LocalGgufModel?>(null) }
+    var showCatalog by remember { mutableStateOf(false) }
+    val catalog by viewModel.catalogModels.collectAsStateWithLifecycle()
+    val catalogInstalled by viewModel.catalogInstalled.collectAsStateWithLifecycle()
+    val catalogProgress by viewModel.catalogProgress.collectAsStateWithLifecycle()
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -121,6 +126,85 @@ fun LocalGgufTab(viewModel: IntegrationsViewModel) {
                         Icon(Icons.Default.Add, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(t("Import .gguf model"))
+                    }
+                }
+            }
+        }
+
+        item {
+            // Downloading a model belongs on this screen: he asked for the app to fetch one
+            // instead of being told to bring a .gguf file himself.
+            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Memory, null, tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.width(8.dp))
+                        Text(t("Download a model"), style = MaterialTheme.typography.titleMedium)
+                    }
+                    Text(
+                        t("Pick a model here and the app downloads it, checks the file against its published checksum, and runs it on the phone. You do not need to bring a .gguf file yourself."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = { showCatalog = !showCatalog },
+                        modifier = Modifier.testTag("toggle_model_catalog")
+                    ) {
+                        Text(if (showCatalog) t("Hide the list") else tf("Show %s models", catalog.size))
+                    }
+                    if (showCatalog) {
+                        catalog.forEach { spec ->
+                            val sizeMb = spec.downloadBytes / (1024L * 1024L)
+                            val fitsRam = availRam <= 0 || spec.minimumRamGiB * 1024L <= availRam
+                            val isInstalled = spec.id in catalogInstalled
+                            val running = catalogProgress[spec.id]
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+                            ) {
+                                Text(spec.title, style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    tf("%s MB · needs %s GB of RAM", sizeMb, spec.minimumRamGiB) +
+                                        if (fitsRam) "" else " · " + t("more than this phone has free"),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (fitsRam) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    spec.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                when {
+                                    running != null && running.second > 0 -> {
+                                        val fraction = (running.first.toFloat() / running.second.toFloat()).coerceIn(0f, 1f)
+                                        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(
+                                                "${(fraction * 100).toInt()}% " + tf("of %s MB", running.second / (1024L * 1024L)),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            TextButton(onClick = { viewModel.cancelCatalogDownload(spec.id) }) {
+                                                Text(t("Stop"))
+                                            }
+                                        }
+                                    }
+                                    isInstalled -> Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Button(onClick = { viewModel.runCatalogModel(spec.id) }) {
+                                            Icon(Icons.Default.Memory, null, Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(t("Run on this phone"))
+                                        }
+                                        OutlinedButton(onClick = { viewModel.removeCatalogModel(spec.id) }) {
+                                            Text(t("Remove"))
+                                        }
+                                    }
+                                    else -> Button(onClick = { viewModel.downloadCatalogModel(spec.id) }) {
+                                        Text(t("Download"))
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
