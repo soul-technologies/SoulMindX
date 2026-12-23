@@ -76,6 +76,7 @@ import com.soultechnologies.soulmindx.core.ThemePalette
 import com.soultechnologies.soulmindx.ui.theme.accentColor
 import com.soultechnologies.soulmindx.ui.viewmodel.SettingsViewModel
 import com.soultechnologies.soulmindx.core.AppLanguage
+import com.soultechnologies.soulmindx.ui.i18n.tf
 import com.soultechnologies.soulmindx.ui.i18n.t
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -618,7 +619,7 @@ private fun SecurityAuditTab(viewModel: SettingsViewModel) {
         item {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Diagnostics Log (${logs.size})", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                Text(tf("Diagnostics Log (%s)", logs.size), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                 TextButton(onClick = viewModel::clearDiagnostics) { Text(t("Clear")) }
             }
         }
