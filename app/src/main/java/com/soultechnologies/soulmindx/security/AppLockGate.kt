@@ -7,6 +7,7 @@ import android.content.Intent
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import com.soultechnologies.soulmindx.ui.i18n.t
 import android.util.Log
 
 /**
@@ -32,9 +33,9 @@ class AppLockGate(private val activity: Activity) {
                 val signal = CancellationSignal()
                 cancellation = signal
                 val prompt = BiometricPrompt.Builder(activity)
-                    .setTitle("Unlock SoulMindX")
-                    .setSubtitle("Confirm it is you to open the app")
-                    .setNegativeButton("Cancel", activity.mainExecutor) { _, _ -> }
+                    .setTitle(t("Unlock SoulMindX"))
+                    .setSubtitle(t("Confirm it is you to open the app"))
+                    .setNegativeButton(t("Cancel"), activity.mainExecutor) { _, _ -> }
                     .build()
                 prompt.authenticate(
                     signal,
@@ -55,11 +56,11 @@ class AppLockGate(private val activity: Activity) {
         // No biometrics on this device: fall back to the device credential (PIN, pattern, password).
         val keyguard = activity.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         val intent: Intent? = keyguard?.createConfirmDeviceCredentialIntent(
-            "Unlock SoulMindX",
-            "Confirm it is you to open the app"
+            t("Unlock SoulMindX"),
+            t("Confirm it is you to open the app")
         )
         if (intent == null) {
-            onUnavailable("No screen lock is set on this phone, so the app lock cannot protect anything. Set a PIN or fingerprint in Android settings.")
+            onUnavailable(t("No screen lock is set on this phone, so the app lock cannot protect anything. Set a PIN or fingerprint in Android settings."))
         } else {
             activity.startActivityForResult(intent, REQUEST_UNLOCK)
         }
