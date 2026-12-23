@@ -82,7 +82,7 @@ fun DeviceShellTab(viewModel: IntegrationsViewModel) {
                             Icon(Icons.Default.Refresh, contentDescription = t("Refresh status"))
                         }
                     }
-                    Text("${status.androidVersion} • ABI: ${status.deviceAbi}", style = MaterialTheme.typography.bodySmall)
+                    Text(tf("%s • architecture: %s", status.androidVersion, status.deviceAbi), style = MaterialTheme.typography.bodySmall)
                     Text(
                         "Shizuku: ${
                             when {
