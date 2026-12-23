@@ -536,4 +536,36 @@ class IntegrationsViewModel(private val container: AppContainer) : ViewModel() {
             .onFailure { _snackbar.tryEmit(tf("Server not reachable on port %s", port)) }
         _busyLabel.value = null
     }
+
+    // ---------- Downloadable models ----------
+    // The catalogue and the downloader were built and then left with no screen: the app told him
+    // to bring a .gguf himself while the code to fetch one sat unused.
+    val catalogModels = container.localModelManager.models
+    val catalogInstalled = container.localModelManager.installed
+    val catalogProgress = container.localModelManager.progress
+
+    fun downloadCatalogModel(id: String) {
+        runCatching { container.localModelManager.download(id) }
+            .onFailure { _snackbar.tryEmit(tf("Could not start the download: %s", it.message ?: id)) }
+    }
+
+    fun cancelCatalogDownload(id: String) {
+        container.localModelManager.cancelDownload(id)
+        _snackbar.tryEmit(t("Download stopped. What already arrived is kept."))
+    }
+
+    fun removeCatalogModel(id: String) = viewModelScope.launch {
+        container.localModelManager.remove(id)
+        _snackbar.tryEmit(t("Model removed from this phone"))
+    }
+
+    fun runCatalogModel(id: String) = viewModelScope.launch {
+        val file = container.localModelManager.installedFile(id)
+        if (file == null) {
+            _snackbar.tryEmit(t("Download the model first"))
+            return@launch
+        }
+        container.settings.updateProvider(ProviderKind.ON_DEVICE, file.absolutePath, "")
+        _snackbar.tryEmit(tf("On-device engine: %s. Chat and code now run on this phone.", file.name))
+    }
 }
