@@ -22,17 +22,24 @@ class LocalModelDownloadWorker(context: Context, params: WorkerParameters) : Cor
         val model = manager.find(modelId) ?: return Result.failure()
         return try {
             setForeground(foreground(model.title))
-            kotlinx.coroutines.coroutineScope {
-                val cancellation = launch(kotlinx.coroutines.Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    try { kotlinx.coroutines.awaitCancellation() }
-                    finally { manager.interruptDownload(modelId) }
-                }
-                try {
-                    manager.install(modelId, { isStopped }) { received, total ->
-                        setProgress(workDataOf("received" to received, "total" to total))
-                        if (total > 0) setForeground(foreground(model.title, (received * 100 / total).toInt()))
+            try {
+                kotlinx.coroutines.coroutineScope {
+                    val cancellation = launch(kotlinx.coroutines.Dispatchers.Default, start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        try { kotlinx.coroutines.awaitCancellation() }
+                        finally { manager.interruptDownload(modelId) }
                     }
-                } finally { cancellation.cancel() }
+                    try {
+                        manager.install(modelId, { isStopped }) { received, total ->
+                            // The screen watches the manager, so the figure has to land there and
+                            // not only in the work request.
+                            manager.publishProgress(modelId, received, total)
+                            setProgress(workDataOf("received" to received, "total" to total))
+                            if (total > 0) setForeground(foreground(model.title, (received * 100 / total).toInt()))
+                        }
+                    } finally { cancellation.cancel() }
+                }
+            } finally {
+                manager.clearProgress(modelId)
             }
             Result.success()
         } catch (e: CancellationException) {
