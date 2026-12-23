@@ -54,6 +54,27 @@ class I18nCoverageTest {
     }
 
     @Test
+    fun noEnglishKeyIsArabic() {
+        // The map is keyed by the English sentence. A key written in Arabic would make the
+        // English interface print Arabic, which is the failure this check exists to stop.
+        val arabic = Regex("[\\u0600-\\u06FF]")
+        val bad = keys().filter { arabic.containsMatchIn(it) }
+        assertTrue("these keys are Arabic, so English prints Arabic: $bad", bad.isEmpty())
+    }
+
+    @Test
+    fun noKeyIsTranslatedToNothing() {
+        // A key mapped to a blank string leaves a hole on the Arabic screen instead of text.
+        val pattern = Regex("""^\s*"((?:[^"\\]|\\.)*)"\s+to\s+""")
+        val blankQuote = 34.toChar().toString() + 34.toChar()
+        val blank = strings.readLines().mapNotNull { line ->
+            val m = pattern.find(line) ?: return@mapNotNull null
+            if (line.substringAfter(" to ", "").trim().removeSuffix(",") == blankQuote) m.groupValues[1] else null
+        }
+        assertTrue("these keys have an empty Arabic value: $blank", blank.isEmpty())
+    }
+
+    @Test
     fun theMapIsNotSilentlyEmpty() {
         // A refactor that broke the map would otherwise make the test above pass by finding
         // nothing to compare.
