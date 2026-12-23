@@ -163,8 +163,14 @@ fun RemindersTab() {
         if (upcoming.isEmpty()) {
             Text(
                 // Only sentences the parser is actually tested on: an example it cannot read
-                // would be the app promising something it does not do.
-                t("No reminders right now. Say in the chat:\n") +
+                // would be the app promising something it does not do. The parser understands
+                // Arabic today, so the English screen says that instead of printing Arabic
+                // examples with no explanation.
+                (if (com.soultechnologies.soulmindx.ui.i18n.Lang.isArabic) {
+                    t("No reminders right now. Say in the chat:")
+                } else {
+                    t("No reminders right now. Reminders are understood in Arabic today, so say one of these in the chat:")
+                }) + "\n" +
                     ar("فكرني بعد ١٠ دقايق بإن أتصل بأمي\n") +
                     ar("فكرني الساعة ٧ بالليل إن أتصل بأمي\n") +
                     ar("ذكرني بكرة الساعة ٥ بالليل إن أروح الجيم"),
