@@ -355,6 +355,26 @@ sleep 2
 adb shell input swipe 400 900 400 250 250 > /dev/null 2>&1
 sleep 3
 shot voice-persona
+# The rest of the English pass: the screens he moves through every day, each started fresh on
+# its own because an extra only counts when the activity is created.
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei start_tab 1 > /dev/null 2>&1
+sleep 6
+shot english-chat
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei start_tab 2 > /dev/null 2>&1
+sleep 6
+shot english-files
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei integrations_tab 4 > /dev/null 2>&1
+sleep 6
+shot english-device
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei start_tab 4 > /dev/null 2>&1
+sleep 6
+shot english-settings
+# The model downloader, in English: the list of models the app can fetch and run itself.
+adb shell am start -S -n "$MAIN" --es app_language ENGLISH --ei integrations_tab 5 > /dev/null 2>&1
+sleep 6
+adb shell input swipe 540 1500 540 700 250 > /dev/null 2>&1
+sleep 2
+shot english-model-download
 ls -l "$OUT"/*.png >> "$OUT/0-setup.txt" 2>&1 || true
 
 # The three restarts above can drop the accessibility binding, so put it back before the
