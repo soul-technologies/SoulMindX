@@ -17,9 +17,13 @@ object ReplyLanguage {
      * a message that is mostly Arabic counts as Arabic however the app is set.
      */
     fun isArabic(text: String): Boolean {
-        val arabic = text.count { it in '\u0600'..'\u06FF' }
-        val latin = text.count { (it in 'a'..'z') || (it in 'A'..'Z') }
-        return arabic > 0 && arabic >= latin
+        // Words decide, not letters. Counting letters called "افتح Facebook" English, because one
+        // Latin app name is longer than the Arabic verb that is the whole instruction, and the
+        // answer came back in English. Ties go to Arabic: a word in Arabic means he wrote Arabic.
+        if (text.none { it in '\u0600'..'\u06FF' }) return false
+        val arabicWords = Regex("[\u0600-\u06FF]+").findAll(text).count()
+        val latinWords = Regex("[A-Za-z]+").findAll(text).count()
+        return arabicWords >= latinWords
     }
 
     /** The instruction for one message, written in the terms of that message. */
