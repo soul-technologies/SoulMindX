@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Reminders are alarms, and an alarm does not survive a reboot: this is what lets the app
+         put them back when the phone comes up or the app is updated. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- The live call: his voice goes up, the answer comes back as audio. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <!-- WorkManager promotes the model download to a foreground service; without this the
@@ -90,6 +93,20 @@
             android:taskAffinity=""
             android:theme="@style/Theme.SoulMindX"
             android:turnScreenOn="true" />
+
+        <!-- The phone restarted or the app was updated, so every reminder alarm is gone: this
+             sets them again. Exported because the system is the sender. -->
+        <receiver
+            android:name=".reminder.ReminderBootReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+            </intent-filter>
+        </receiver>
 
         <!-- The alarm's landing point, and the "اقفل" action on the notification. -->
         <receiver
