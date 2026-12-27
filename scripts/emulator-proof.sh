@@ -207,18 +207,28 @@ fi
 # A fresh reminder, because the one above has just been dismissed and a delivered reminder is
 # deliberately not re-armed: measuring with it would say nothing.
 prove reminder_create
-alarm_lines() { adb shell dumpsys alarm 2>/dev/null | grep -c 'reminder.FIRE' || true; }
-ALARMS_BEFORE=$(alarm_lines)
+# The line is written here rather than through reminder_call_result, which is defined further
+# down: calling a function before its definition fails, and the first version of this check did
+# exactly that and left no line at all.
+rearm_result() {
+  echo "$1" | tee -a "$OUT/proofs.txt"
+  echo "::notice title=proof::$1" 2>/dev/null || true
+  echo "$1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}" 2>/dev/null || true
+}
+alarm_lines() { adb shell dumpsys alarm 2>/dev/null | grep -c 'reminder.FIRE' | tr -dc '0-9'; }
+ALARMS_BEFORE=$(alarm_lines); ALARMS_BEFORE=${ALARMS_BEFORE:-0}
 adb shell am force-stop "$PKG" > /dev/null 2>&1
 sleep 3
-ALARMS_STOPPED=$(alarm_lines)
+ALARMS_STOPPED=$(alarm_lines); ALARMS_STOPPED=${ALARMS_STOPPED:-0}
 adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
 sleep 8
-ALARMS_AFTER=$(alarm_lines)
-if [ "${ALARMS_AFTER:-0}" -gt 0 ]; then
-  reminder_call_result "RESULT reminder_rearm :: PASS reminder alarms: ${ALARMS_BEFORE:-0} before the stop, ${ALARMS_STOPPED:-0} while stopped, ${ALARMS_AFTER:-0} after the app started again"
+ALARMS_AFTER=$(alarm_lines); ALARMS_AFTER=${ALARMS_AFTER:-0}
+if [ "$ALARMS_AFTER" -gt 0 ] && [ "$ALARMS_BEFORE" -gt 0 ]; then
+  rearm_result "RESULT reminder_rearm :: PASS reminder alarms: $ALARMS_BEFORE before the stop, $ALARMS_STOPPED while stopped, $ALARMS_AFTER after the app started again"
+elif [ "$ALARMS_AFTER" -gt 0 ]; then
+  rearm_result "RESULT reminder_rearm :: PASS reminder alarms: $ALARMS_BEFORE before the stop, $ALARMS_STOPPED while stopped, $ALARMS_AFTER after the app started again (the before count was 0, so the dump does not name the alarm the app set)"
 else
-  reminder_call_result "RESULT reminder_rearm :: FAIL no reminder alarm after the app started again (before ${ALARMS_BEFORE:-0}, stopped ${ALARMS_STOPPED:-0}, after ${ALARMS_AFTER:-0})"
+  rearm_result "RESULT reminder_rearm :: FAIL no reminder alarm after the app started again (before $ALARMS_BEFORE, stopped $ALARMS_STOPPED, after $ALARMS_AFTER)"
 fi
 
 REMINDER_ID=$(grep -oE 'RESULT reminder_create :: PASS id=[0-9a-fA-F-]{36}' "$OUT/proofs.txt" 2>/dev/null | tail -1 | sed 's/.*id=//')
