@@ -204,6 +204,9 @@ fi
 # force-stopped, which is what a reboot does and what MIUI does to a background app. The reminder
 # created above is three minutes out, so it must own an alarm now, none while the app is stopped,
 # and one again once the app has started: that last number is the fix in this build.
+# A fresh reminder, because the one above has just been dismissed and a delivered reminder is
+# deliberately not re-armed: measuring with it would say nothing.
+prove reminder_create
 alarm_lines() { adb shell dumpsys alarm 2>/dev/null | grep -c 'reminder.FIRE' || true; }
 ALARMS_BEFORE=$(alarm_lines)
 adb shell am force-stop "$PKG" > /dev/null 2>&1
