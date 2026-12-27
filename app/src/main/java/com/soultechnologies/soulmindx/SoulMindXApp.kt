@@ -26,6 +26,14 @@ class SoulMindXApp : Application() {
         }
         // The alarm is the trigger; this is what catches it when it does not fire.
         com.soultechnologies.soulmindx.reminder.ReminderSweepWorker.ensureScheduled(this)
+        // An alarm does not survive a reboot, an update or MIUI killing the app, and the boot
+        // receiver only covers the first two. Every start puts the future reminders back, so one
+        // he set before a restart still rings at the right minute instead of arriving late from
+        // the sweep or not at all.
+        appScope.launch {
+            runCatching { com.soultechnologies.soulmindx.reminder.ReminderRearm.run(this@SoulMindXApp) }
+                .onFailure { AppLogger.warn("SoulMindXApp", "could not re-arm reminders at start", it) }
+        }
         appScope.launch {
             runCatching {
                 container.repository.ensureSeeded()
