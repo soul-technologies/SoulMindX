@@ -116,12 +116,15 @@ class AppControlService : AccessibilityService() {
     }
 
     private fun label(node: AccessibilityNodeInfo): String {
-        val text = node.text?.toString().orEmpty()
-        val desc = node.contentDescription?.toString().orEmpty()
-        val hint = if (android.os.Build.VERSION.SDK_INT >= 26) node.hintText?.toString().orEmpty() else ""
-        // A password field's value must never reach the prompt: this read goes to the model, and
-        // his model is a cloud one. ScreenRedaction is the rule and it is unit tested.
-        return ScreenRedaction.label(text, desc, hint, node.isPassword)
+        val text = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val hint = if (android.os.Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.trim().orEmpty() else ""
+        return when {
+            text.isNotEmpty() -> text
+            desc.isNotEmpty() -> desc
+            hint.isNotEmpty() -> hint
+            else -> ""
+        }
     }
 
     private fun role(node: AccessibilityNodeInfo): String = when {
@@ -311,3 +314,31 @@ class AppControlService : AccessibilityService() {
             Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
+
+
+/**
+ * What a screen read is allowed to keep.
+ *
+ * The rows of a read become text in the prompt, and his prompt goes to a cloud model, so a
+ * password field's value would leave the phone the moment a tool looked at a login screen. The
+ * rule lives here as one function so it can be checked without a phone: a node the platform marks
+ * as a password keeps nothing but the mask.
+ *
+ * The hint goes with the value. A hint on a password box is often the site's own words for a
+ * secret ("your PIN", "the code we sent"), and the mask already tells the model what the row is.
+ */
+object ScreenRedaction {
+
+    /** What a password row says instead of its contents. */
+    const val MASK = "\u2022\u2022\u2022\u2022\u2022\u2022"
+
+    fun label(text: String, description: String, hint: String, isPassword: Boolean): String {
+        if (isPassword) return MASK
+        val value = text.trim()
+        if (value.isNotEmpty()) return value
+        val desc = description.trim()
+        if (desc.isNotEmpty()) return desc
+        return hint.trim()
+    }
+}
+
