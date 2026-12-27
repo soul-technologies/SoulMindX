@@ -1,0 +1,30 @@
+12-27 13:52:59.302  4015  4229 I PROOF   : RESULT tool_loop :: PASS tool=write_file wrote='hello from the loop' answer='done' tools=12
+12-27 13:53:09.675  4015  4229 I PROOF   : RESULT file_tools :: PASS wrote and read back, path escape refused
+12-27 13:53:21.055  4015  4229 I PROOF   : RESULT code_mode :: PASS shell ran in code mode: exit=3 backend=App Shell 117ms tools=12
+12-27 13:53:24.731  4015  4229 I PROOF   : RESULT engine_badge :: PASS Google Gemini · proof-model | OpenAI / Compatible · proof-model | Anthropic Claude · proof-model
+12-27 13:53:27.220  4015  4221 I PROOF   : RESULT approval_gate :: PASS refused asked 'Write a file', approve wrote the file, background waited
+12-27 13:53:29.702  4015  4221 I PROOF   : RESULT user_tool :: PASS registered at runtime, offered to the model and ran: proof-tool-ok
+12-27 13:53:41.967  4015  4222 I PROOF   : RESULT local_engine :: PASS model=proof-model.gguf sizeMb=100 ramMb=1992 fits=true tokens=7 2.4tok/s text='The word proof is a noun.'
+12-27 13:53:49.031  4015  4229 I PROOF   : RESULT local_cancel :: PASS stopped after 1 tokens in 25ms, no tokens after the stop (was 1)
+12-27 13:53:49.927  4015  6547 I PROOF   : RESULT local_download :: PASS downloaded 1185376 bytes from huggingface.co in 0s, stored as a complete model
+12-27 13:53:49.994  4015  6547 I PROOF   : RESULT local_thinking :: PASS markers split across chunks: reasoning='weighing it up' answer='The answer.'; separated template passthrough=thinking,text
+12-27 13:53:51.319  4015  4228 I PROOF   : RESULT device_command :: PASS open app -> فتحت Settings. | missing app -> handed to the model | torch -> مش قادر أتحكم في الكشاف: الكاميرا الخلفية مش بتدعم كشاف. | arabic -> فتحت Settings. | افتح فيسبوك -> handed to the model
+12-27 13:53:56.527  4015  4221 I PROOF   : RESULT local_tool_loop :: PASS asked 'Write a file', approved local call wrote the file, unknown tool refused, reply shows 'Local model (on device) · proof-model.gguf · 12.3 tok/s'
+12-27 13:53:56.622  4015  6547 I PROOF   : RESULT adb_pairing :: SKIP wireless pairing needs Android 11 or newer (this device is API 29)
+  (adb_pairing skipped: not supported by this emulator image)
+12-27 13:53:56.752  4015  4221 I PROOF   : RESULT automation :: PASS enqueued through WorkManager
+12-27 13:53:57.900  4015  6547 I PROOF   : RESULT automation_status :: PASS status='Ran: proof word' work=SUCCEEDED
+12-27 13:53:58.138  4015  6547 I PROOF   : RESULT reminder_state :: PASS notifications=true exact=true fullscreen=true default=call reminders=0
+12-27 13:53:58.270  4015  4221 I PROOF   : RESULT reminder_create :: PASS id=180a0aeb-d6ab-4ddb-bc01-27a383725104 scheduled=180a0aeb mode=call in=2min stored=true count=1
+12-27 13:54:01.382  4015  4221 I PROOF   : RESULT reminder_fire :: PASS notification posted id=180a0aeb mode=call call_channel=true
+12-27 13:54:02.453  4015  4221 I PROOF   : RESULT reminder_dismiss :: PASS dismissed and marked delivered
+12-27 13:54:02.543  4015  4221 I PROOF   : RESULT reminder_create :: PASS id=fa069b56-18a1-4526-af46-89c8ad6a74a3 scheduled=fa069b56 mode=call in=2min stored=true count=2
+RESULT reminder_rearm :: PASS reminder alarms: 2 before the stop, 0 while stopped, 1 after the app started again
+RESULT reminder_call_screen :: PASS the call screen is in front, captured reminder-call.png for reminder fa069b56-18a1-4526-af46-89c8ad6a74a3
+12-27 13:57:08.654  8315  8338 I PROOF   : RESULT screen_read :: PASS package=com.android.settings rows=27 labelled=16
+12-27 13:57:10.318  8315  8338 I PROOF   : RESULT screen_tap :: PASS tapped='Search settings' and the screen changed
+12-27 13:57:10.849  8315  8338 I PROOF   : RESULT stop :: PASS stopped=true message=The user pressed stop. Nothing else was done. Ask before acting again.
+12-27 13:57:11.633  8315  8338 I PROOF   : RESULT lock_on :: PASS app lock on
+12-27 13:57:36.304  8315  8340 I PROOF   : RESULT screen_read_lock :: PASS lock screen in front of the app: SoulMindX is locked | Confirm it is you to open the app. | Unlock
+12-27 13:57:36.362  8315  8339 I PROOF   : RESULT lock_off :: PASS app lock off
+overall: PASS
