@@ -200,6 +200,24 @@ fi
 # so the proof starts the call itself with the id the proof just created - and then insists that
 # the call screen really is the one in front before it captures anything. A capture of whatever
 # happened to be open is not evidence, and it must not pass as if it were.
+# The alarms a restart would have thrown away. Android cancels every alarm an app set when it is
+# force-stopped, which is what a reboot does and what MIUI does to a background app. The reminder
+# created above is three minutes out, so it must own an alarm now, none while the app is stopped,
+# and one again once the app has started: that last number is the fix in this build.
+alarm_lines() { adb shell dumpsys alarm 2>/dev/null | grep -c 'reminder.FIRE' || true; }
+ALARMS_BEFORE=$(alarm_lines)
+adb shell am force-stop "$PKG" > /dev/null 2>&1
+sleep 3
+ALARMS_STOPPED=$(alarm_lines)
+adb shell monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1
+sleep 8
+ALARMS_AFTER=$(alarm_lines)
+if [ "${ALARMS_AFTER:-0}" -gt 0 ]; then
+  reminder_call_result "RESULT reminder_rearm :: PASS reminder alarms: ${ALARMS_BEFORE:-0} before the stop, ${ALARMS_STOPPED:-0} while stopped, ${ALARMS_AFTER:-0} after the app started again"
+else
+  reminder_call_result "RESULT reminder_rearm :: FAIL no reminder alarm after the app started again (before ${ALARMS_BEFORE:-0}, stopped ${ALARMS_STOPPED:-0}, after ${ALARMS_AFTER:-0})"
+fi
+
 REMINDER_ID=$(grep -oE 'RESULT reminder_create :: PASS id=[0-9a-fA-F-]{36}' "$OUT/proofs.txt" 2>/dev/null | tail -1 | sed 's/.*id=//')
 CALL_ACTIVITY="$PKG/com.soultechnologies.soulmindx.reminder.ReminderCallActivity"
 reminder_call_result() {
