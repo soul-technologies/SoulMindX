@@ -364,3 +364,78 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_DISMISS = "com.soultechnologies.soulmindx.reminder.DISMISS"
     }
 }
+
+
+/**
+ * Puts the reminder alarms back after the system threw them away.
+ *
+ * An AlarmManager alarm does not survive a reboot, an app update or a force-stop, and nothing
+ * re-armed one: the reminder stayed in his list and never rang. This runs at boot, after an
+ * update, and on every app start. Running it when the alarms are already set is harmless, because
+ * a reminder's alarm is identified by its id and is simply replaced.
+ */
+object ReminderRearm {
+
+    /** The reminders whose alarm must exist right now: still in the future, not yet delivered. */
+    fun dueForAlarm(reminders: List<Reminder>, now: Long): List<Reminder> =
+        reminders.filter { reminder -> !reminder.delivered && reminder.triggerAt > now }
+
+    /** Re-arms what is due and returns how many alarms were set, so a log line carries a number. */
+    fun run(context: Context): Int {
+        val store = ReminderStore(context)
+        val scheduler = ReminderScheduler(context)
+        val due = dueForAlarm(store.all(), System.currentTimeMillis())
+        var armed = 0
+        due.forEach { reminder -> if (scheduler.schedule(reminder)) armed++ }
+        if (due.isNotEmpty()) {
+            com.soultechnologies.soulmindx.core.AppLogger.info(
+                "ReminderRearm",
+                "re-armed " + armed + " of " + due.size + " future reminders"
+            )
+        }
+        return armed
+    }
+}
+
+/**
+ * The phone came up, or the app was updated, and Android dropped every alarm this app had set.
+ *
+ * Without this a reminder he created before a restart sat in the list and never rang: the alarm
+ * that was supposed to deliver it no longer existed and nothing put it back. MIUI force-stopping
+ * the app throws the alarms away the same way, which is why the app start path re-arms too.
+ */
+class ReminderBootReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            Intent.ACTION_LOCKED_BOOT_COMPLETED,
+            Intent.ACTION_MY_PACKAGE_REPLACED,
+            ACTION_QUICKBOOT -> Unit
+            else -> return
+        }
+        val appContext = context.applicationContext
+        // The receiver has seconds to return, and reading the store plus setting a few alarms is
+        // disk work: goAsync keeps the process alive until the work is done and then lets go.
+        val pending = goAsync()
+        Thread {
+            try {
+                ReminderRearm.run(appContext)
+            } catch (t: Throwable) {
+                com.soultechnologies.soulmindx.core.AppLogger.error(
+                    "ReminderBoot",
+                    "could not re-arm reminders after " + intent.action,
+                    t
+                )
+            } finally {
+                runCatching { pending.finish() }
+            }
+        }.start()
+    }
+
+    private companion object {
+        /** Some phones, MIUI among them, send this instead of BOOT_COMPLETED. */
+        const val ACTION_QUICKBOOT = "android.intent.action.QUICKBOOT_POWERON"
+    }
+}
+
