@@ -116,15 +116,12 @@ class AppControlService : AccessibilityService() {
     }
 
     private fun label(node: AccessibilityNodeInfo): String {
-        val text = node.text?.toString()?.trim().orEmpty()
-        val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        val hint = if (android.os.Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.trim().orEmpty() else ""
-        return when {
-            text.isNotEmpty() -> text
-            desc.isNotEmpty() -> desc
-            hint.isNotEmpty() -> hint
-            else -> ""
-        }
+        val text = node.text?.toString().orEmpty()
+        val desc = node.contentDescription?.toString().orEmpty()
+        val hint = if (android.os.Build.VERSION.SDK_INT >= 26) node.hintText?.toString().orEmpty() else ""
+        // A password field's value must never reach the prompt: this read goes to the model, and
+        // his model is a cloud one. ScreenRedaction is the rule and it is unit tested.
+        return ScreenRedaction.label(text, desc, hint, node.isPassword)
     }
 
     private fun role(node: AccessibilityNodeInfo): String = when {
