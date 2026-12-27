@@ -66,7 +66,11 @@ jobs:
           SHA=$(git rev-parse --short HEAD)
           NAME="AndroidHarness-${STAMP}-${SHA}-debug.apk"
           mkdir dist && cp app/build/outputs/apk/debug/app-debug.apk "dist/${NAME}"
-          cp app/build/outputs/gpuRuntime/debug/*.gz dist/
+          # The GPU runtime packages are optional: a build that did not produce them is still a
+          # good debug APK, and failing the whole job on a missing glob hid that.
+          if compgen -G "app/build/outputs/gpuRuntime/debug/*.gz" > /dev/null; then
+            cp app/build/outputs/gpuRuntime/debug/*.gz dist/
+          fi
           echo "name=${NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Publish matching optional GPU packages
@@ -80,7 +84,11 @@ jobs:
           if ! gh release view 1 --repo Sanuu7/AH-GPU-Runtime >/dev/null 2>&1; then
             gh release create 1 --repo Sanuu7/AH-GPU-Runtime --title 'Optional local GPU runtime' --notes 'Verified GPU packages downloaded by AndroidHarness when requested.' --latest=false
           fi
-          gh release upload 1 --repo Sanuu7/AH-GPU-Runtime app/build/outputs/gpuRuntime/debug/*.gz --clobber
+          if compgen -G "app/build/outputs/gpuRuntime/debug/*.gz" > /dev/null; then
+            gh release upload 1 --repo Sanuu7/AH-GPU-Runtime app/build/outputs/gpuRuntime/debug/*.gz --clobber
+          else
+            echo 'No GPU runtime packages in this build; nothing to upload.'
+          fi
 
       - name: Upload artifact (Actions tab, kept 30 days)
         uses: actions/upload-artifact@v7
